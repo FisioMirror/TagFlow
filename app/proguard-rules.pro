@@ -1,0 +1,6 @@
+-dontwarn java.awt.**
+-dontwarn javax.imageio.**
+-dontwarn javax.swing.**
+-dontwarn java.beans.**
+-keep class org.jaudiotagger.** { *; }
+-keep class androidx.datastore.preferences.core.** { *; }
