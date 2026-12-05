@@ -12,13 +12,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 @Singleton
 class HistoryArtifactStore @Inject constructor(
     @ApplicationContext context: Context
-) : this(File(context.filesDir, "history_artifacts")) {
-
-    constructor(artifactsDir: File) {
-        this.artifactsDir = artifactsDir.apply { mkdirs() }
-    }
-
-    private val artifactsDir: File
+) {
+    private val artifactsDir: File = File(context.filesDir, "history_artifacts").apply { mkdirs() }
 
     fun store(bytes: ByteArray): String {
         val hash = computeHash(bytes)
