@@ -26,6 +26,7 @@ jobs:
         with:
           api-level: 35
           build-tools-version: '35.0.0'
+          cmdline-tools-version: 'latest'
           ndk-version: r27c
 
       - name: Cache Gradle
