@@ -63,8 +63,20 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK (verbose)
-        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace --info
+      - name: Build Debug APK (verbose) - capture output
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug --stacktrace --info 2>&1 | tee build.log
+        continue-on-error: true
+
+      - name: Upload build log
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+
+      - name: Build Debug APK (final)
+        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
