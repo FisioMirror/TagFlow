@@ -103,6 +103,5 @@ class DataStoreSettingsRepository @Inject constructor(
         val AI_ENABLED = booleanPreferencesKey("ai_enabled")
         val AI_API_KEY = stringPreferencesKey("ai_api_key")
         val AI_MODEL = stringPreferencesKey("ai_model")
-        private const val DEFAULT_AI_MODEL = "meta/llama-3.1-70b-instruct"
     }
 }
