@@ -207,6 +207,7 @@ fun TagEditorScreen(
                 onLyricsTargetChange = viewModel::selectLyricsTarget,
                 onSearchOnlineLyrics = viewModel::searchOnlineLyrics,
                 onSearchOnlineArtwork = viewModel::searchOnlineArtwork,
+                onSearchOnlineMetadata = viewModel::searchOnlineMetadata,
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -270,6 +271,7 @@ private fun EditorContent(
     onLyricsTargetChange: (LyricsTarget) -> Unit,
     onSearchOnlineLyrics: () -> Unit,
     onSearchOnlineArtwork: () -> Unit,
+    onSearchOnlineMetadata: () -> Unit,
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
     onDiscard: () -> Unit,
@@ -294,7 +296,8 @@ private fun EditorContent(
         )
         FieldsSection(
             state = state,
-            onFieldChange = onFieldChange
+            onFieldChange = onFieldChange,
+            onSearchOnlineMetadata = onSearchOnlineMetadata
         )
         LyricsSection(
             state = state,
@@ -415,10 +418,31 @@ private fun CoverSection(
 @Composable
 private fun FieldsSection(
     state: TagEditorUiState,
-    onFieldChange: (TagField, String) -> Unit
+    onFieldChange: (TagField, String) -> Unit,
+    onSearchOnlineMetadata: () -> Unit
 ) {
     EditorSection(title = "Campos") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onSearchOnlineMetadata,
+                enabled = !state.isOnlineMetadataLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (state.isOnlineMetadataLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (state.isOnlineMetadataLoading) {
+                        "Buscando metadatos…"
+                    } else {
+                        "Buscar metadatos online"
+                    }
+                )
+            }
             TagField.entries.forEach { field ->
                 FieldRow(
                     field = field,

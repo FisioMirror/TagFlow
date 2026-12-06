@@ -17,6 +17,7 @@ import com.tagflow.domain.model.LyricsFormat
 import com.tagflow.domain.model.LyricsMutation
 import com.tagflow.domain.model.LyricsSource
 import com.tagflow.domain.model.LyricsTarget
+import com.tagflow.domain.model.OnlineMetadata
 import com.tagflow.domain.model.TagEditorSource
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagHistoryEntry
@@ -27,6 +28,7 @@ import com.tagflow.domain.repository.LibraryRepository
 import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
+import com.tagflow.domain.repository.OnlineMetadataRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,6 +62,7 @@ data class TagEditorUiState(
     val history: List<TagHistoryEntry> = emptyList(),
     val isOnlineLyricsLoading: Boolean = false,
     val isOnlineArtworkLoading: Boolean = false,
+    val isOnlineMetadataLoading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
     val pendingIntentSender: IntentSender? = null,
@@ -77,6 +80,7 @@ class TagEditorViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val onlineLyricsRepository: OnlineLyricsRepository,
     private val onlineArtworkRepository: OnlineArtworkRepository,
+    private val onlineMetadataRepository: OnlineMetadataRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
     @ApplicationContext private val context: Context
@@ -249,6 +253,69 @@ class TagEditorViewModel @Inject constructor(
                 next.copy(hasChanges = computeHasChanges(next))
             }
         }
+    }
+
+    fun searchOnlineMetadata() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isOnlineMetadataLoading) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isOnlineMetadataLoading = true, error = null, message = null)
+            }
+            val result = onlineMetadataRepository.search(track)
+            val metadata = result.getOrNull()
+            if (metadata == null) {
+                _uiState.update {
+                    it.copy(
+                        isOnlineMetadataLoading = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "No se encontraron metadatos online para esta pista."
+                        ) ?: "No se encontraron metadatos online para esta pista."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current -> applyOnlineMetadata(current, metadata) }
+        }
+    }
+
+    private fun applyOnlineMetadata(
+        state: TagEditorUiState,
+        metadata: OnlineMetadata
+    ): TagEditorUiState {
+        val updated = state.fields.toMutableMap()
+        val applied = mutableListOf<String>()
+
+        fun fill(field: TagField, value: String?) {
+            if (value.isNullOrBlank()) return
+            if (updated[field].isNullOrBlank()) {
+                updated[field] = value
+                applied += field.spanishLabel()
+            }
+        }
+
+        fill(TagField.TITLE, metadata.title)
+        fill(TagField.ARTIST, metadata.artist)
+        fill(TagField.ALBUM, metadata.album)
+        fill(TagField.ALBUM_ARTIST, metadata.albumArtist)
+        fill(TagField.YEAR, metadata.year?.toString())
+        fill(TagField.GENRE, metadata.genre)
+        fill(TagField.TRACK_NUMBER, metadata.trackNumber?.toString())
+        fill(TagField.TRACK_TOTAL, metadata.trackTotal?.toString())
+        fill(TagField.DISC_NUMBER, metadata.discNumber?.toString())
+        fill(TagField.DISC_TOTAL, metadata.discTotal?.toString())
+
+        val next = state.copy(
+            fields = updated,
+            isOnlineMetadataLoading = false,
+            message = if (applied.isEmpty()) {
+                "Se encontraron metadatos en ${metadata.source}, pero los campos ya estaban completos."
+            } else {
+                "Metadatos de ${metadata.source} aplicados en: ${applied.joinToString(", ")}."
+            }
+        )
+        return next.copy(hasChanges = computeHasChanges(next))
     }
 
     fun save() {
