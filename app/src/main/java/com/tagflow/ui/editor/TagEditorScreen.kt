@@ -462,7 +462,7 @@ private fun LyricsSection(
                 maxLines = 12,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Text,
-                    imeAction = androidx.compose.ui.text.input.ImeAction.Newline
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Default
                 )
             )
         }
