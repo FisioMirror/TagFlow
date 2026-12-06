@@ -72,30 +72,57 @@ class LrclibOnlineLyricsRepository @Inject constructor(
         }
 
     private fun fetch(track: Track): LrclibLyricsPayload? {
+        val cleanTitle = TrackQueryCleaner.cleanTitle(track) ?: track.displayTitle
+        val cleanArtist = TrackQueryCleaner.cleanArtist(track)
+
+        // Intento 1: título + artista (si el artista es real)
+        val result1 = tryFetch(cleanTitle, cleanArtist, track.album, track.durationMs)
+        if (result1 != null) return result1
+
+        // Intento 2: solo título (evita basura como "Artista desconocido")
+        val result2 = tryFetch(cleanTitle, null, track.album, track.durationMs)
+        if (result2 != null) return result2
+
+        // Intento 3: título + álbum (si se conoce el álbum)
+        if (track.album?.isNotBlank() == true) {
+            val result3 = tryFetch(cleanTitle, null, track.album, track.durationMs)
+            if (result3 != null) return result3
+        }
+
+        return null
+    }
+
+    private fun tryFetch(
+        trackName: String?,
+        artistName: String?,
+        albumName: String?,
+        durationMs: Long
+    ): LrclibLyricsPayload? {
         val url = SEARCH_URL.toHttpUrl().newBuilder()
-            .addQueryParameter("track_name", track.displayTitle)
-            .addQueryParameter("artist_name", track.displayArtist)
-            .apply {
-                track.album
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { addQueryParameter("album_name", it) }
-            }
-            .addQueryParameter("duration", (track.durationMs / 1000L).toString())
+            .addQueryParameter("track_name", trackName ?: "")
+        if (artistName != null && artistName.isNotBlank()) {
+            url.addQueryParameter("artist_name", artistName)
+        }
+        if (albumName != null && albumName.isNotBlank()) {
+            url.addQueryParameter("album_name", albumName)
+        }
+        url.addQueryParameter("duration", (durationMs / 1000L).toString())
             .build()
 
         val request = Request.Builder()
-            .url(url)
+            .url(url.build())
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
             .build()
 
-        client.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw OnlineLyricsException("LRCLIB respondió HTTP ${response.code}.")
+                null
+            } else {
+                val body = response.body?.string()
+                    ?: return null
+                LrclibLyricsParser.pick(LrclibLyricsParser.parseCandidates(body))
             }
-            val body = response.body?.string()
-                ?: throw OnlineLyricsException("LRCLIB devolvió una respuesta vacía.")
-            return LrclibLyricsParser.pick(LrclibLyricsParser.parseCandidates(body))
         }
     }
 

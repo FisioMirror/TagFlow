@@ -2,8 +2,10 @@ package com.tagflow.di
 
 import com.tagflow.data.online.ItunesOnlineArtworkRepository
 import com.tagflow.data.online.LrclibOnlineLyricsRepository
+import com.tagflow.data.online.OnlineMetadataRepositoryImpl
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
+import com.tagflow.domain.repository.OnlineMetadataRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -26,6 +28,11 @@ abstract class NetworkModule {
     abstract fun bindOnlineArtworkRepository(
         implementation: ItunesOnlineArtworkRepository
     ): OnlineArtworkRepository
+
+    @Binds
+    abstract fun bindOnlineMetadataRepository(
+        implementation: OnlineMetadataRepositoryImpl
+    ): OnlineMetadataRepository
 
     companion object {
         @Provides

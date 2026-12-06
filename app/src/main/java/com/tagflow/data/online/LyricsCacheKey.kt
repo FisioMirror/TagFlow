@@ -7,8 +7,8 @@ internal object LyricsCacheKey {
     const val TTL_MS: Long = 30L * 24L * 60L * 60L * 1000L
 
     fun of(track: Track): String = build(
-        title = track.displayTitle,
-        artist = track.displayArtist,
+        title = track.title,
+        artist = track.artist,
         album = track.album,
         durationSeconds = track.durationMs / 1000L
     )
