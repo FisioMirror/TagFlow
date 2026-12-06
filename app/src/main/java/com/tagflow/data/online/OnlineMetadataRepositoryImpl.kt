@@ -65,16 +65,16 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
         val year = releaseDate?.substring(0, 4)?.toIntOrNull()
 
         return OnlineMetadata(
-            title = best.optString("trackName", null).takeIf { it.isNotBlank() },
-            artist = best.optString("artistName", null).takeIf { it.isNotBlank() },
-            album = best.optString("collectionName", null).takeIf { it.isNotBlank() },
-            albumArtist = best.optString("artistName", null).takeIf { it.isNotBlank() },
+            title = best?.optString("trackName", null).takeIf { it.isNotBlank() },
+            artist = best?.optString("artistName", null).takeIf { it.isNotBlank() },
+            album = best?.optString("collectionName", null).takeIf { it.isNotBlank() },
+            albumArtist = best?.optString("artistName", null).takeIf { it.isNotBlank() },
             year = year,
-            genre = best.optString("primaryGenreName", null).takeIf { it.isNotBlank() },
-            trackNumber = best.optInt("trackNumber", 0).takeIf { it > 0 },
-            trackTotal = best.optInt("trackCount", 0).takeIf { it > 0 },
-            discNumber = best.optInt("discNumber", 0).takeIf { it > 0 },
-            discTotal = best.optInt("discCount", 0).takeIf { it > 0 },
+            genre = best?.optString("primaryGenreName", null).takeIf { it.isNotBlank() },
+            trackNumber = best?.optInt("trackNumber", 0).takeIf { it > 0 },
+            trackTotal = best?.optInt("trackCount", 0).takeIf { it > 0 },
+            discNumber = best?.optInt("discNumber", 0).takeIf { it > 0 },
+            discTotal = best?.optInt("discCount", 0).takeIf { it > 0 },
             source = "iTunes",
             confidence = 0.8f
         )
@@ -89,13 +89,13 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
         if (best == null) return null
 
         return OnlineMetadata(
-            title = best.optString("title", null).takeIf { it.isNotBlank() },
-            artist = best.optJSONObject("artist")?.optString("name", null).takeIf { it.isNotBlank() },
-            album = best.optJSONObject("album")?.optString("title", null).takeIf { it.isNotBlank() },
-            albumArtist = best.optJSONObject("artist")?.optString("name", null).takeIf { it.isNotBlank() },
+            title = best?.optString("title", null).takeIf { it.isNotBlank() },
+            artist = best?.optJSONObject("artist")?.optString("name", null).takeIf { it.isNotBlank() },
+            album = best?.optJSONObject("album")?.optString("title", null).takeIf { it.isNotBlank() },
+            albumArtist = best?.optJSONObject("artist")?.optString("name", null).takeIf { it.isNotBlank() },
             year = null,
             genre = null,
-            trackNumber = best.optInt("track_number", 0).takeIf { it > 0 },
+            trackNumber = best?.optInt("track_number", 0).takeIf { it > 0 },
             trackTotal = null,
             discNumber = null,
             discTotal = null,
