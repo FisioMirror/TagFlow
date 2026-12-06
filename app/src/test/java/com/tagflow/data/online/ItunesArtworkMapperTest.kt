@@ -15,7 +15,7 @@ class ItunesArtworkMapperTest {
         )
 
         assertEquals(
-            "https://is1-ssl.mzstatic.com/image/thumb/Music/abc/600x600bb.jpg",
+            "https://is1-ssl.mzstatic.com/image/thumb/Music/abc/3000x3000bb.jpg",
             upgraded
         )
     }
@@ -43,8 +43,9 @@ class ItunesArtworkMapperTest {
         assertEquals("itunes.apple.com", url.host)
         assertEquals("/search", url.encodedPath)
         assertEquals("Tema Artista", url.queryParameter("term"))
-        assertEquals("album", url.queryParameter("entity"))
-        assertEquals("1", url.queryParameter("limit"))
+        assertEquals("song", url.queryParameter("entity"))
+        assertEquals("25", url.queryParameter("limit"))
+        assertEquals("US", url.queryParameter("country"))
     }
 
     @Test
