@@ -1,5 +1,7 @@
 package com.tagflow.di
 
+import com.tagflow.core.permissions.MediaStoreWritePermission
+import com.tagflow.core.permissions.WritePermissionPolicy
 import com.tagflow.data.preferences.DataStoreSettingsRepository
 import com.tagflow.data.repository.LibraryRepositoryImpl
 import com.tagflow.data.repository.LyricsRepositoryImpl
@@ -36,4 +38,9 @@ abstract class RepositoryModule {
     abstract fun bindTagEditorRepository(
         implementation: TagEditorRepositoryImpl
     ): TagEditorRepository
+
+    @Binds
+    abstract fun bindWritePermissionPolicy(
+        implementation: MediaStoreWritePermission
+    ): WritePermissionPolicy
 }
