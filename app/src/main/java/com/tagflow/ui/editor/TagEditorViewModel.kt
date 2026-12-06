@@ -11,8 +11,8 @@ import com.tagflow.core.permissions.MediaStoreWritePermission
 import com.tagflow.data.artwork.ArtworkLoader
 import com.tagflow.data.tags.ImageMimeTypes
 import com.tagflow.domain.lyrics.LrcCodec
-import com.tagflow.domain.model.CoverArt
 import com.tagflow.domain.model.CoverCandidate
+import com.tagflow.domain.model.CoverArt
 import com.tagflow.domain.model.CoverMutation
 import com.tagflow.domain.model.LyricsFormat
 import com.tagflow.domain.model.LyricsMutation
@@ -30,12 +30,14 @@ import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
-import com.tagflow.domain.repository.SettingsRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,11 +67,9 @@ data class TagEditorUiState(
     val isOnlineLyricsLoading: Boolean = false,
     val isOnlineArtworkLoading: Boolean = false,
     val isOnlineMetadataLoading: Boolean = false,
-    val isAiSuggesting: Boolean = false,
+    val isSearchingArtworkCandidates: Boolean = false,
     val artworkCandidates: List<CoverCandidate> = emptyList(),
-    val artworkThumbnails: Map<String, android.graphics.Bitmap> = emptyMap(),
-    val aiEnabled: Boolean = false,
-    val aiApiKey: String? = null,
+    val artworkThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val error: String? = null,
     val message: String? = null,
     val pendingIntentSender: IntentSender? = null,
@@ -88,7 +88,6 @@ class TagEditorViewModel @Inject constructor(
     private val onlineLyricsRepository: OnlineLyricsRepository,
     private val onlineArtworkRepository: OnlineArtworkRepository,
     private val onlineMetadataRepository: OnlineMetadataRepository,
-    private val settingsRepository: SettingsRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
     @ApplicationContext private val context: Context
@@ -118,16 +117,6 @@ class TagEditorViewModel @Inject constructor(
             }
         } else {
             loadTrack(id)
-        }
-        viewModelScope.launch {
-            settingsRepository.aiEnabled.collectLatest { enabled ->
-                _uiState.update { it.copy(aiEnabled = enabled) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.aiApiKey.collectLatest { key ->
-                _uiState.update { it.copy(aiApiKey = key) }
-            }
         }
     }
 
@@ -298,11 +287,131 @@ class TagEditorViewModel @Inject constructor(
         }
     }
 
-    fun suggestWithAi() {
+    private fun applyOnlineMetadata(
+        state: TagEditorUiState,
+        metadata: OnlineMetadata
+    ): TagEditorUiState {
+        val updated = state.fields.toMutableMap()
+        val applied = mutableListOf<String>()
+
+        fun fill(field: TagField, value: String?) {
+            if (value.isNullOrBlank()) return
+            if (updated[field].isNullOrBlank()) {
+                updated[field] = value
+                applied += field.spanishLabel()
+            }
+        }
+
+        fill(TagField.TITLE, metadata.title)
+        fill(TagField.ARTIST, metadata.artist)
+        fill(TagField.ALBUM, metadata.album)
+        fill(TagField.ALBUM_ARTIST, metadata.albumArtist)
+        fill(TagField.YEAR, metadata.year?.toString())
+        fill(TagField.GENRE, metadata.genre)
+        fill(TagField.TRACK_NUMBER, metadata.trackNumber?.toString())
+        fill(TagField.TRACK_TOTAL, metadata.trackTotal?.toString())
+        fill(TagField.DISC_NUMBER, metadata.discNumber?.toString())
+        fill(TagField.DISC_TOTAL, metadata.discTotal?.toString())
+
+        val next = state.copy(
+            fields = updated,
+            isOnlineMetadataLoading = false,
+            message = if (applied.isEmpty()) {
+                "Se encontraron metadatos en ${metadata.source}, pero los campos ya estaban completos."
+            } else {
+                "Metadatos de ${metadata.source} aplicados en: ${applied.joinToString(", ")}."
+            }
+        )
+        return next.copy(hasChanges = computeHasChanges(next))
+    }
+
+    fun searchOnlineArtworkCandidates() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isSearchingArtworkCandidates) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSearchingArtworkCandidates = true,
+                    artworkCandidates = emptyList(),
+                    artworkThumbnails = emptyMap(),
+                    error = null,
+                    message = null
+                )
+            }
+            val result = onlineArtworkRepository.searchCandidates(track)
+            val candidates = result.getOrNull() ?: emptyList()
+            val thumbnails = mutableMapOf<String, ImageBitmap>()
+            if (candidates.isNotEmpty()) {
+                candidates.forEach { candidate ->
+                    try {
+                        val thumbResult = onlineArtworkRepository.fetchArtwork(candidate.artworkUrl100)
+                        val cover = thumbResult.getOrNull()
+                        val bitmap: ImageBitmap? = cover?.bytes?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                        if (bitmap != null) {
+                            thumbnails[candidate.artworkUrl100] = bitmap
+                        }
+                    } catch (_: Exception) {
+                        // Se ignora la miniatura fallida; el candidato sigue aplicable con la URL HD.
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    isSearchingArtworkCandidates = false,
+                    artworkCandidates = candidates,
+                    artworkThumbnails = thumbnails.toMap(),
+                    message = if (candidates.isEmpty()) {
+                        "No se encontraron portadas candidatas para esta pista."
+                    } else {
+                        "Se encontraron ${candidates.size} candidatas. Tocá una para aplicarla."
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectArtworkCandidate(candidate: CoverCandidate) {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isOnlineArtworkLoading = true, error = null, message = null)
+            }
+            val result = onlineArtworkRepository.fetchArtwork(candidate.artworkUrlHd)
+            val artwork = result.getOrNull()
+            if (artwork == null) {
+                _uiState.update {
+                    it.copy(
+                        isOnlineArtworkLoading = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "No se pudo aplicar la portada elegida."
+                        ) ?: "No se pudo aplicar la portada elegida."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current ->
+                val next = current.copy(
+                    coverBytes = artwork.bytes,
+                    coverMimeType = artwork.mimeType,
+                    coverRemoved = false,
+                    isOnlineArtworkLoading = false,
+                    artworkCandidates = emptyList(),
+                    artworkThumbnails = emptyMap(),
+                    message = "Portada de ${candidate.artist ?: candidate.title ?: "desconocido"} aplicada."
+                )
+                next.copy(hasChanges = computeHasChanges(next))
+            }
+        }
+    }
+
+    fun clearArtworkCandidates() {
         _uiState.update {
-            it.copy(
-                error = "La sugerencia con IA aún no está disponible."
-            )
+            it.copy(artworkCandidates = emptyList(), artworkThumbnails = emptyMap())
         }
     }
 
@@ -381,7 +490,6 @@ class TagEditorViewModel @Inject constructor(
                     return@launch
                 }
                 reloadAfterSidecar(track, "Letra guardada.")
-                return@launch
             }
         }
     }
@@ -461,6 +569,7 @@ class TagEditorViewModel @Inject constructor(
     fun retryPendingSave() {
         val state = _uiState.value
         if (state.isSaving || state.pendingPatch == null) return
+        // Reintenta el guardado completo para no perder una letra sidecar pendiente.
         save()
     }
 
@@ -639,7 +748,7 @@ class TagEditorViewModel @Inject constructor(
 
     private fun LyricsFormat.toTarget(): LyricsTarget = when (this) {
         LyricsFormat.LRC -> LyricsTarget.SIDECAR_LRC
-        LyricsFormat.TXT -> LyricsTarget.SIDECAR_TRC
+        LyricsFormat.TXT -> LyricsTarget.SIDECAR_TXT
     }
 
     private fun computeHasChanges(state: TagEditorUiState): Boolean {
@@ -722,13 +831,13 @@ class TagEditorViewModel @Inject constructor(
                     }
                     sidecarFormat = LyricsFormat.LRC
                 }
-                LyricsTarget.SIDECAR_TRC -> {
+                LyricsTarget.SIDECAR_TXT -> {
                     if (currentLyrics.isEmpty()) {
                         throw IllegalArgumentException(
                             "La letra externa no puede estar vacía."
                         )
                     }
-                    sidecarFormat = LyricsFormat.TRC
+                    sidecarFormat = LyricsFormat.TXT
                 }
             }
         }
@@ -777,84 +886,84 @@ class TagEditorViewModel @Inject constructor(
         const val MEDIA_STORE_ID_KEY = "mediaStoreId"
         const val MAX_COVER_BYTES = 8 * 1024 * 1024
     }
-
-    internal val TagField.isNumericField: Boolean
-        get() = this == TagField.YEAR ||
-            this == TagField.TRACK_NUMBER ||
-            this == TagField.TRACK_TOTAL ||
-            this == TagField.DISC_NUMBER ||
-            this == TagField.DISC_TOTAL
-
-    internal fun TagField.spanishLabel(): String = when (this) {
-        TagField.TITLE -> "Título"
-        TagField.ARTIST -> "Artista"
-        TagField.ALBUM_ARTIST -> "Artista del álbum"
-        TagField.ALBUM -> "Álbum"
-        TagField.YEAR -> "Año"
-        TagField.GENRE -> "Género"
-        TagField.TRACK_NUMBER -> "Número de pista"
-        TagField.TRACK_TOTAL -> "Total de pistas"
-        TagField.DISC_NUMBER -> "Número de disco"
-        TagField.DISC_TOTAL -> "Total de discos"
-        TagField.COMMENT -> "Comentario"
-    }
-
-    internal fun LyricsTarget.spanishLabel(): String = when (this) {
-        LyricsTarget.EMBEDDED -> "Embebida"
-        LyricsTarget.SIDECAR_LRC -> "Archivo .lrc"
-        LyricsTarget.SIDECAR_TRC -> "Archivo .txt"
-    }
-
-    private fun TrackTags.rawFieldValue(field: TagField): String = when (field) {
-        TagField.TITLE -> title
-        TagField.ARTIST -> artist
-        TagField.ALBUM_ARTIST -> albumArtist
-        TagField.ALBUM -> album
-        TagField.YEAR -> year?.toString()
-        TagField.GENRE -> genre
-        TagField.TRACK_NUMBER -> trackNumber?.toString()
-        TagField.TRACK_TOTAL -> trackTotal?.toString()
-        TagField.DISC_NUMBER -> discNumber?.toString()
-        TagField.DISC_TOTAL -> discTotal?.toString()
-        TagField.COMMENT -> comment
-    }.orEmpty()
-
-    private fun TrackTags.textValue(field: TagField): String = when (field) {
-        TagField.TITLE -> title
-        TagField.ARTIST -> artist
-        TagField.ALBUM_ARTIST -> albumArtist
-        TagField.ALBUM -> album
-        TagField.GENRE -> genre
-        TagField.COMMENT -> comment
-        else -> null
-    }.orEmpty()
-
-    private fun TrackTags.numberValue(field: TagField): Int? = when (field) {
-        TagField.YEAR -> year
-        TagField.TRACK_NUMBER -> trackNumber
-        TagField.TRACK_TOTAL -> trackTotal
-        TagField.DISC_NUMBER -> discNumber
-        TagField.DISC_TOTAL -> discTotal
-        else -> null
-    }
-
-    private fun TrackTags.toFieldMap(): Map<TagField, String> = buildMap {
-        TagField.entries.forEach { field ->
-            put(field, rawFieldValue(field))
-        }
-    }
-
-    private fun Throwable?.messageOr(fallback: String): String =
-        this?.message?.takeIf { it.isNotBlank() } ?: fallback
-
-    private data class CoverData(
-        val bytes: ByteArray,
-        val mimeType: String
-    )
-
-    private data class Draft(
-        val patch: TagPatch,
-        val sidecarFormat: LyricsFormat?,
-        val lyricsText: String
-    )
 }
+
+internal val TagField.isNumericField: Boolean
+    get() = this == TagField.YEAR ||
+        this == TagField.TRACK_NUMBER ||
+        this == TagField.TRACK_TOTAL ||
+        this == TagField.DISC_NUMBER ||
+        this == TagField.DISC_TOTAL
+
+internal fun TagField.spanishLabel(): String = when (this) {
+    TagField.TITLE -> "Título"
+    TagField.ARTIST -> "Artista"
+    TagField.ALBUM_ARTIST -> "Artista del álbum"
+    TagField.ALBUM -> "Álbum"
+    TagField.YEAR -> "Año"
+    TagField.GENRE -> "Género"
+    TagField.TRACK_NUMBER -> "Número de pista"
+    TagField.TRACK_TOTAL -> "Total de pistas"
+    TagField.DISC_NUMBER -> "Número de disco"
+    TagField.DISC_TOTAL -> "Total de discos"
+    TagField.COMMENT -> "Comentario"
+}
+
+internal fun LyricsTarget.spanishLabel(): String = when (this) {
+    LyricsTarget.EMBEDDED -> "Embebida"
+    LyricsTarget.SIDECAR_LRC -> "Archivo .lrc"
+    LyricsTarget.SIDECAR_TXT -> "Archivo .txt"
+}
+
+private fun TrackTags.rawFieldValue(field: TagField): String = when (field) {
+    TagField.TITLE -> title
+    TagField.ARTIST -> artist
+    TagField.ALBUM_ARTIST -> albumArtist
+    TagField.ALBUM -> album
+    TagField.YEAR -> year?.toString()
+    TagField.GENRE -> genre
+    TagField.TRACK_NUMBER -> trackNumber?.toString()
+    TagField.TRACK_TOTAL -> trackTotal?.toString()
+    TagField.DISC_NUMBER -> discNumber?.toString()
+    TagField.DISC_TOTAL -> discTotal?.toString()
+    TagField.COMMENT -> comment
+}.orEmpty()
+
+private fun TrackTags.textValue(field: TagField): String = when (field) {
+    TagField.TITLE -> title
+    TagField.ARTIST -> artist
+    TagField.ALBUM_ARTIST -> albumArtist
+    TagField.ALBUM -> album
+    TagField.GENRE -> genre
+    TagField.COMMENT -> comment
+    else -> null
+}.orEmpty()
+
+private fun TrackTags.numberValue(field: TagField): Int? = when (field) {
+    TagField.YEAR -> year
+    TagField.TRACK_NUMBER -> trackNumber
+    TagField.TRACK_TOTAL -> trackTotal
+    TagField.DISC_NUMBER -> discNumber
+    TagField.DISC_TOTAL -> discTotal
+    else -> null
+}
+
+private fun TrackTags.toFieldMap(): Map<TagField, String> = buildMap {
+    TagField.entries.forEach { field ->
+        put(field, rawFieldValue(field))
+    }
+}
+
+private fun Throwable?.messageOr(fallback: String): String =
+    this?.message?.takeIf { it.isNotBlank() } ?: fallback
+
+private data class CoverData(
+    val bytes: ByteArray,
+    val mimeType: String
+)
+
+private data class Draft(
+    val patch: TagPatch,
+    val sidecarFormat: LyricsFormat?,
+    val lyricsText: String
+)

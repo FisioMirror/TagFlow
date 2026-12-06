@@ -213,7 +213,6 @@ fun TagEditorScreen(
                 onSearchOnlineArtworkCandidates = viewModel::searchOnlineArtworkCandidates,
                 onSelectArtworkCandidate = viewModel::selectArtworkCandidate,
                 onClearArtworkCandidates = viewModel::clearArtworkCandidates,
-
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -277,11 +276,10 @@ private fun EditorContent(
     onLyricsTargetChange: (LyricsTarget) -> Unit,
     onSearchOnlineLyrics: () -> Unit,
     onSearchOnlineArtwork: () -> Unit,
-    onSearchOnlineMetadata: () -> Unit,
     onSearchOnlineArtworkCandidates: () -> Unit,
     onSelectArtworkCandidate: (CoverCandidate) -> Unit,
     onClearArtworkCandidates: () -> Unit,
-
+    onSearchOnlineMetadata: () -> Unit,
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
     onDiscard: () -> Unit,
