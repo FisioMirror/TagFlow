@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -161,7 +160,7 @@ fun TagEditorScreen(
                         enabled = !state.isSaving
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.Filled.ArrowBack,
                             contentDescription = "Volver"
                         )
                     }
@@ -198,70 +197,60 @@ fun TagEditorScreen(
             else -> EditorContent(
                 state = state,
                 onFieldChange = viewModel::updateField,
-                onPickCover = { coverPicker.launch(arrayOf("image/*")) },
-                onRemoveCover = viewModel::removeCover,
+                onCoverPick = viewModel::chooseCover,
+                onCoverRemove = viewModel::removeCover,
                 onLyricsChange = viewModel::updateLyrics,
-                onTargetChange = viewModel::selectLyricsTarget,
-                onRevertClick = { entry -> revertEntry = entry },
-                onSave = requestSave,
+                onLyricsTargetChange = viewModel::selectLyricsTarget,
+                onSave = viewModel::save,
+                onRevert = viewModel::revert,
+                onDiscard = viewModel::dismissDiscard,
                 onDismissError = viewModel::dismissError,
+                onRequestDiscard = viewModel::requestDiscard,
+                onDismissDiscard = viewModel::dismissDiscard,
+                onBack = handleBack,
                 modifier = Modifier.padding(padding)
             )
         }
     }
+}
 
-    if (state.showDiscardDialog) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissDiscard,
-            title = { Text("Descartar cambios") },
-            text = {
-                Text("Si salís ahora, los cambios sin guardar se pierden.")
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.dismissDiscard()
-                        onBack()
-                    }
-                ) {
-                    Text("Descartar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissDiscard) {
-                    Text("Seguir editando")
-                }
-            }
-        )
+@Composable
+private fun LoadingEditor(modifier: Modifier) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
     }
+}
 
-    val entryToRevert = revertEntry
-    if (entryToRevert != null) {
-        AlertDialog(
-            onDismissRequest = { revertEntry = null },
-            title = { Text("Revertir cambio") },
-            text = {
-                Text(
-                    "Se restaurarán las etiquetas tal como estaban antes de este " +
-                        "cambio guardado."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        revertEntry = null
-                        viewModel.revert(entryToRevert.id)
-                    }
-                ) {
-                    Text("Revertir")
+@Composable
+private fun LoadError(
+    message: String,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier
+) {
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(text = message, style = MaterialTheme.typography.bodyLarge)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                TextButton(onClick = onRetry) {
+                    Text("Reintentar")
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { revertEntry = null }) {
-                    Text("Cancelar")
+                TextButton(onClick = onBack) {
+                    Text("Volver")
                 }
             }
-        )
+        }
     }
 }
 
@@ -269,74 +258,51 @@ fun TagEditorScreen(
 private fun EditorContent(
     state: TagEditorUiState,
     onFieldChange: (TagField, String) -> Unit,
-    onPickCover: () -> Unit,
-    onRemoveCover: () -> Unit,
+    onCoverPick: () -> Unit,
+    onCoverRemove: () -> Unit,
     onLyricsChange: (String) -> Unit,
-    onTargetChange: (LyricsTarget) -> Unit,
-    onRevertClick: (TagHistoryEntry) -> Unit,
+    onLyricsTargetChange: (LyricsTarget) -> Unit,
     onSave: () -> Unit,
+    onRevert: (Long) -> Unit,
+    onDiscard: () -> Unit,
     onDismissError: () -> Unit,
-    modifier: Modifier = Modifier
+    onRequestDiscard: () -> Unit,
+    onDismissDiscard: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .imePadding()
-            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        val error = state.error
-        if (error != null) {
-            ErrorCard(message = error, onDismiss = onDismissError)
-        }
-
         CoverSection(
             state = state,
-            onPickCover = onPickCover,
-            onRemoveCover = onRemoveCover
+            onPickCover = onCoverPick,
+            onRemoveCover = onCoverRemove
         )
-
-        EditorSection(title = "Etiquetas") {
-            TagField.entries.forEach { field ->
-                TagFieldEditor(
-                    field = field,
-                    value = state.fields[field].orEmpty(),
-                    enabled = !state.isSaving,
-                    onValueChange = { value -> onFieldChange(field, value) }
-                )
-            }
-        }
-
+        FieldsSection(
+            state = state,
+            onFieldChange = onFieldChange
+        )
         LyricsSection(
             state = state,
             onLyricsChange = onLyricsChange,
-            onTargetChange = onTargetChange
+            onLyricsTargetChange = onLyricsTargetChange
         )
-
         HistorySection(
-            history = state.history,
-            revertBlocked = state.isSaving || state.hasChanges,
-            onRevertClick = onRevertClick
+            state = state,
+            onRevert = onRevert
         )
-
-        Button(
-            onClick = onSave,
-            enabled = state.hasChanges && !state.isSaving,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (state.isSaving) {
-                CircularProgressIndicator(
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (state.isSaving) "Guardando…" else "Guardar cambios")
-        }
-        Spacer(Modifier.height(8.dp))
+        ActionBar(
+            state = state,
+            onSave = onSave,
+            onRequestDiscard = onRequestDiscard,
+            onDismissDiscard = onDismissDiscard,
+            onDismissError = onDismissError
+        )
     }
 }
 
@@ -389,28 +355,25 @@ private fun CoverSection(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = when {
-                        state.coverBytes != null -> "Nueva portada lista para guardar."
-                        state.coverRemoved -> "La portada se quitará al guardar."
-                        state.cover != null -> "Portada actual del archivo."
-                        else -> "Sin portada embebida."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = if (state.coverRemoved) "Portada eliminada" else "Portada actual",
+                    style = MaterialTheme.typography.bodyMedium
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onPickCover,
-                        enabled = !state.isSaving
-                    ) {
-                        Text("Elegir")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.material3.OutlinedButton(onClick = onPickCover) {
+                        Text("Elegir imagen")
                     }
-                    TextButton(
-                        onClick = onRemoveCover,
-                        enabled = !state.isSaving &&
-                            (state.cover != null || state.coverBytes != null)
-                    ) {
-                        Text("Quitar")
+                    if (state.cover != null || state.coverBytes != null) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onRemoveCover,
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        ) {
+                            Text("Eliminar portada")
+                        }
                     }
                 }
             }
@@ -419,135 +382,210 @@ private fun CoverSection(
 }
 
 @Composable
-private fun TagFieldEditor(
+private fun FieldsSection(
+    state: TagEditorUiState,
+    onFieldChange: (TagField, String) -> Unit
+) {
+    EditorSection(title = "Campos") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TagField.entries.forEach { field ->
+                FieldRow(
+                    field = field,
+                    value = state.fields[field] ?: "",
+                    onChange = { onFieldChange(field, it) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldRow(
     field: TagField,
     value: String,
-    enabled: Boolean,
-    onValueChange: (String) -> Unit
+    onChange: (String) -> Unit
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(field.spanishLabel()) },
-        enabled = enabled,
-        singleLine = field != TagField.COMMENT,
-        maxLines = if (field == TagField.COMMENT) 3 else 1,
-        keyboardOptions = if (field.isNumericField) {
-            KeyboardOptions(keyboardType = KeyboardType.Number)
-        } else {
-            KeyboardOptions.Default
-        },
-        modifier = Modifier.fillMaxWidth()
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = field.spanishLabel(),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier
+                .width(120.dp)
+                .padding(end = 16.dp)
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = Modifier.weight(1f),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = if (field.isNumericField) KeyboardType.Number else KeyboardType.Text
+            )
+        )
+    }
 }
 
 @Composable
 private fun LyricsSection(
     state: TagEditorUiState,
     onLyricsChange: (String) -> Unit,
-    onTargetChange: (LyricsTarget) -> Unit
+    onLyricsTargetChange: (LyricsTarget) -> Unit
 ) {
     EditorSection(title = "Letra") {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.horizontalScroll(rememberScrollState())
-        ) {
-            LyricsTarget.entries.forEach { target ->
-                FilterChip(
-                    selected = state.lyricsTarget == target,
-                    onClick = { onTargetChange(target) },
-                    enabled = !state.isSaving,
-                    label = { Text(target.label()) }
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.SegmentedButton(
+                selected = { state.lyricsTarget },
+                onClick = { onLyricsTargetChange(it) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                LyricsTarget.entries.forEach { target ->
+                    androidx.compose.material3.Segment(
+                        onClick = { onLyricsTargetChange(target) },
+                        label = { Text(text = target.displayName) }
+                    )
+                }
             }
+            androidx.compose.material3.OutlinedTextField(
+                value = state.lyricsText,
+                onValueChange = onLyricsChange,
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 6,
+                maxLines = 12,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Newline
+                )
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = state.lyricsText,
-            onValueChange = onLyricsChange,
-            label = { Text("Contenido") },
-            placeholder = { Text("Pegá la letra o el LRC completo.") },
-            enabled = !state.isSaving,
-            minLines = 6,
-            maxLines = 14,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when (state.lyricsTarget) {
-                LyricsTarget.SIDECAR_LRC -> "Se escribe un archivo .lrc junto al audio. " +
-                    "Los tiempos se conservan si pegaste un LRC sincronizado."
-                LyricsTarget.SIDECAR_TXT -> "Se escribe un archivo .txt junto al audio."
-                LyricsTarget.EMBEDDED, null -> "La letra se guarda dentro del archivo de audio."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
 @Composable
 private fun HistorySection(
-    history: List<TagHistoryEntry>,
-    revertBlocked: Boolean,
-    onRevertClick: (TagHistoryEntry) -> Unit
+    state: TagEditorUiState,
+    onRevert: (Long) -> Unit
 ) {
+    if (state.history.isEmpty()) return
     EditorSection(title = "Historial") {
-        if (history.isEmpty()) {
-            Text(
-                text = "Todavía no hay cambios guardados para esta pista.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        } else {
-            history.forEachIndexed { index, entry ->
-                if (index > 0) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.history.forEach { entry ->
+                androidx.compose.material3.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = entry.trackTitle,
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = DateFormat.getDateTimeInstance().format(Date(entry.createdAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = "Campos: ${entry.appliedFields.joinToString(", ") { it.spanishLabel() }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (entry.canRevert) {
+                            androidx.compose.material3.TextButton(
+                                onClick = { onRevert(entry.id) },
+                                modifier = Modifier.align(Alignment.End)
+                            ) {
+                                Text("Revertir")
+                            }
+                        }
+                    }
                 }
-                HistoryRow(
-                    entry = entry,
-                    revertBlocked = revertBlocked,
-                    onRevertClick = onRevertClick
-                )
             }
         }
     }
 }
 
 @Composable
-private fun HistoryRow(
-    entry: TagHistoryEntry,
-    revertBlocked: Boolean,
-    onRevertClick: (TagHistoryEntry) -> Unit
+private fun ActionBar(
+    state: TagEditorUiState,
+    onSave: () -> Unit,
+    onRequestDiscard: () -> Unit,
+    onDismissDiscard: () -> Unit,
+    onDismissError: () -> Unit
 ) {
-    val date = remember(entry.createdAt) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(entry.createdAt))
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (entry.appliedFields.isEmpty()) {
-                    "Portada o letra"
-                } else {
-                    entry.appliedFields.joinToString(", ") { it.spanishLabel() }
-                },
-                style = MaterialTheme.typography.bodyMedium
+    if (state.error != null) {
+        androidx.compose.material3.Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer
             )
-            Text(
-                text = date,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        TextButton(
-            onClick = { onRevertClick(entry) },
-            enabled = entry.canRevert && !revertBlocked
         ) {
-            Text(if (entry.canRevert) "Revertir" else "Revertido")
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = state.error!!,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                androidx.compose.material3.TextButton(onClick = onDismissError) {
+                    Text("Descartar")
+                }
+            }
+        }
+    }
+    if (state.showDiscardDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissDiscard,
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = onRequestDiscard) {
+                    Text("Descartar cambios")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = onDismissDiscard) {
+                    Text("Cancelar")
+                }
+            },
+            title = { Text("Descartar cambios") },
+            text = { Text("¿Seguro que quieres salir sin guardar los cambios?") }
+        )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        androidx.compose.material3.OutlinedButton(
+            onClick = onRequestDiscard,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text("Descartar")
+        }
+        androidx.compose.material3.Button(
+            onClick = onSave,
+            modifier = Modifier.weight(1f),
+            enabled = state.hasChanges && !state.isSaving
+        ) {
+            if (state.isSaving) {
+                androidx.compose.material3.CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                Text("Guardar")
+            }
         }
     }
 }
@@ -557,118 +595,46 @@ private fun EditorSection(
     title: String,
     content: @Composable () -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ErrorCard(
-    message: String,
-    onDismiss: () -> Unit
-) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer
-        ),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer
-            )
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text("Cerrar")
-            }
-        }
-    }
-}
-
-@Composable
-private fun LoadingEditor(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Leyendo etiquetas y portada…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun LoadError(
-    message: String,
-    onRetry: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
-            textAlign = TextAlign.Center
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
         )
-        Spacer(Modifier.height(16.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onBack) {
-                Text("Volver")
-            }
-            Button(onClick = onRetry) {
-                Text("Reintentar")
+        androidx.compose.material3.Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                content()
             }
         }
     }
 }
 
-
 private fun decodeCoverPreview(bytes: ByteArray): ImageBitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-    var sample = 1
-    while (bounds.outWidth / sample > 1024 || bounds.outHeight / sample > 1024) {
-        sample *= 2
+    val options = BitmapFactory.Options().apply {
+        inJustDecodeBounds = true
     }
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
-}
-
-private fun LyricsTarget.label(): String = when (this) {
-    LyricsTarget.EMBEDDED -> "Embebida"
-    LyricsTarget.SIDECAR_LRC -> "Sidecar .lrc"
-    LyricsTarget.SIDECAR_TXT -> "Sidecar .txt"
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    val maxDimension = 1024
+    var sampleSize = 1
+    while (options.outWidth / sampleSize > maxDimension || options.outHeight / sampleSize > maxDimension) {
+        sampleSize *= 2
+    }
+    options.inJustDecodeBounds = false
+    options.inSampleSize = sampleSize
+    return try {
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    } catch (_: Exception) {
+        null
+    }
 }

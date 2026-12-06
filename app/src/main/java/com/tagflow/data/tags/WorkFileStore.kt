@@ -28,6 +28,11 @@ data class CopyMetrics(
     enum class CopySource { WORKING_COPY, COPY_BACK }
 }
 
+data class CopyResult(
+    val file: File,
+    val metrics: CopyMetrics
+)
+
 @Singleton
 class WorkFileStore @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -139,26 +144,16 @@ class WorkFileStore @Inject constructor(
             input.use { source ->
                 copyToCacheFileAtomic(source, backup, config.bufferSize) { _ -> }
             }
-            val originalSize = metadata.size ?: fileSizeOrNull(uri)
+            val originalSize = metadata.size
             val backupSize = backup.length()
             if (originalSize != null && originalSize != backupSize) {
                 throw IOException("Backup size mismatch: expected $originalSize, got $backupSize")
             }
-            backedUp = true
             return backup
         } catch (_: Exception) {
             return null
         } finally {
             if (!backedUp) backup.delete()
-        }
-    }
-
-    private fun fileSizeOrNull(uri: Uri): Long? {
-        return try {
-            val metadata = queryMetadata(uri)
-            metadata.size
-        } catch (_: Exception) {
-            null
         }
     }
 
@@ -286,7 +281,6 @@ class WorkFileStore @Inject constructor(
     }
 
     private data class FileMetadata(val name: String?, val size: Long?)
-    private data class CopyResult(val file: File, val metrics: CopyMetrics)
 
     private companion object {
         const val CACHE_MAX_AGE_MS = 2L * 60L * 60L * 1000L
