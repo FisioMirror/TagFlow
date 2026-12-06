@@ -1,6 +1,5 @@
 package com.tagflow.data.autofix
 
-import com.tagflow.data.local.AutoFixDao
 import com.tagflow.data.repository.TagEditorRepository
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagPatch
@@ -19,8 +18,7 @@ data class AutoFixOutcome(
 
 class AutoFixEngine @Inject constructor(
     private val metadataRepository: OnlineMetadataRepository,
-    private val tagEditorRepository: TagEditorRepository,
-    private val dao: AutoFixDao
+    private val tagEditorRepository: TagEditorRepository
 ) {
 
     suspend fun fixTrack(track: Track): AutoFixOutcome {
@@ -91,16 +89,6 @@ class AutoFixEngine @Inject constructor(
                     ?: "No se pudo guardar el parche."
             }
         }
-
-        dao.updateResult(
-            id = track.mediaStoreId,
-            status = if (saved || setFields.isEmpty()) "DONE" else "FAILED",
-            attempts = 1,
-            error = error,
-            applied = applied.joinToString(", "),
-            source = source,
-            ts = System.currentTimeMillis()
-        )
 
         return AutoFixOutcome(
             trackUri = track.uri,

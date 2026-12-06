@@ -7,15 +7,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ChangeHistoryEntity::class, CachedLyricsEntity::class, CachedTrackEntity::class, AutoFixItemEntity::class],
-    version = 4,
+    entities = [ChangeHistoryEntity::class, CachedLyricsEntity::class, CachedTrackEntity::class],
+    version = 3,
     exportSchema = true
 )
 abstract class TagFlowDatabase : RoomDatabase() {
     abstract fun changeHistoryDao(): ChangeHistoryDao
     abstract fun lyricsCacheDao(): LyricsCacheDao
     abstract fun cachedTrackDao(): CachedTrackDao
-    abstract fun autoFixDao(): AutoFixDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -59,27 +58,6 @@ abstract class TagFlowDatabase : RoomDatabase() {
                         "`sidecar_display_name` TEXT, " +
                         "`sidecar_format` TEXT, " +
                         "`last_seen_at` INTEGER NOT NULL, " +
-                        "PRIMARY KEY(`media_store_id`))"
-                )
-            }
-        }
-
-        val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL(
-                    "CREATE TABLE IF NOT EXISTS `autofix_items` (" +
-                        "`media_store_id` INTEGER NOT NULL, " +
-                        "`track_uri` TEXT NOT NULL, " +
-                        "`snapshot_title` TEXT, " +
-                        "`snapshot_artist` TEXT, " +
-                        "`snapshot_album` TEXT, " +
-                        "`status` TEXT NOT NULL, " +
-                        "`attempt_count` INTEGER NOT NULL, " +
-                        "`last_error` TEXT, " +
-                        "`applied_fields` TEXT, " +
-                        "`source` TEXT, " +
-                        "`created_at` INTEGER NOT NULL, " +
-                        "`updated_at` INTEGER NOT NULL, " +
                         "PRIMARY KEY(`media_store_id`))"
                 )
             }

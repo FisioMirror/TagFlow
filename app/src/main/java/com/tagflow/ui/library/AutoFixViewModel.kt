@@ -3,8 +3,6 @@ package com.tagflow.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tagflow.data.autofix.AutoFixEngine
-import com.tagflow.data.local.AutoFixDao
-import com.tagflow.data.local.AutoFixItemEntity
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.repository.LibraryRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,7 +37,6 @@ data class AutoFixItem(
 @HiltViewModel
 class AutoFixViewModel @Inject constructor(
     private val engine: AutoFixEngine,
-    private val dao: AutoFixDao,
     private val libraryRepository: LibraryRepository
 ) : ViewModel() {
 
@@ -50,23 +47,6 @@ class AutoFixViewModel @Inject constructor(
 
     fun start(tracks: List<Track>) {
         if (job?.isActive == true) return
-        val now = System.currentTimeMillis()
-        tracks.forEach { track ->
-            dao.upsert(
-                AutoFixItemEntity(
-                    mediaStoreId = track.mediaStoreId,
-                    trackUri = track.uri,
-                    snapshotTitle = track.title,
-                    snapshotArtist = track.artist,
-                    snapshotAlbum = track.album,
-                    status = "PENDING",
-                    appliedFields = null,
-                    source = null,
-                    createdAt = now,
-                    updatedAt = now
-                )
-            )
-        }
         job?.cancel()
         job = viewModelScope.launch {
             _uiState.update {
