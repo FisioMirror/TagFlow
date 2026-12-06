@@ -209,6 +209,7 @@ fun TagEditorScreen(
                 onLyricsTargetChange = viewModel::selectLyricsTarget,
                 onSearchOnlineLyrics = viewModel::searchOnlineLyrics,
                 onSearchOnlineArtwork = viewModel::searchOnlineArtwork,
+                onSearchOnlineMetadata = viewModel::searchOnlineMetadata,
                 onSearchOnlineArtworkCandidates = viewModel::searchOnlineArtworkCandidates,
                 onSelectArtworkCandidate = viewModel::selectArtworkCandidate,
                 onClearArtworkCandidates = viewModel::clearArtworkCandidates,
@@ -488,7 +489,7 @@ private fun CoverSection(
                                             onClick = { onSelectCandidate(candidate) },
                                             modifier = Modifier.size(80.dp)
                                         ) {
-                                            Text("IMG", style = MaterialTheme.typography.caption)
+                                            Text("IMG", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                     Text(
@@ -500,7 +501,7 @@ private fun CoverSection(
                                     )
                                     Text(
                                         text = candidate.artist ?: "",
-                                        style = MaterialTheme.typography.caption,
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

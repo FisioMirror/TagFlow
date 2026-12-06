@@ -30,6 +30,7 @@ import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
+import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -37,6 +38,7 @@ import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -65,6 +67,7 @@ data class TagEditorUiState(
     val history: List<TagHistoryEntry> = emptyList(),
     val isOnlineLyricsLoading: Boolean = false,
     val isOnlineArtworkLoading: Boolean = false,
+    val isOnlineMetadataLoading: Boolean = false,
     val isSearchingArtworkCandidates: Boolean = false,
     val artworkCandidates: List<CoverCandidate> = emptyList(),
     val artworkThumbnails: Map<String, ImageBitmap> = emptyMap(),
@@ -345,8 +348,8 @@ class TagEditorViewModel @Inject constructor(
                     try {
                         val thumbResult = onlineArtworkRepository.fetchArtwork(candidate.artworkUrl100)
                         val cover = thumbResult.getOrNull()
-                        val bitmap = cover?.bytes?.let {
-                            BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
+                        val bitmap: ImageBitmap? = cover?.bytes?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                         }
                         if (bitmap != null) {
                             thumbnails[candidate.artworkUrl100] = bitmap
