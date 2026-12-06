@@ -1,5 +1,6 @@
 package com.tagflow.core.permissions
 
+import android.app.PendingIntent
 import android.app.RecoverableSecurityException
 import android.content.ContentResolver
 import android.content.Context
@@ -13,22 +14,26 @@ import kotlin.Result.Companion.success
 
 class MediaStoreWritePermissionImpl(
     private val context: Context,
-    private val contentResolver: ContentResolver = context.contentResolver
+    private val contentResolver: ContentResolver = context.contentResolver,
+    private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val createWriteRequest: (List<Uri>) -> PendingIntent = { uris ->
+        MediaStore.createWriteRequest(contentResolver, uris)
+    }
 ) : WritePermissionPolicy {
 
     override fun request(uri: Uri, failure: Throwable?): Result<IntentSender?> {
         return try {
             when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                sdkInt >= Build.VERSION_CODES.R -> {
                     val securityException = failure?.findSecurityException()
                     if (failure != null && securityException == null) {
                         success(null)
                     } else {
-                        val intentSender = MediaStore.createWriteRequest(contentResolver, listOf(uri)).intentSender
+                        val intentSender = createWriteRequest(listOf(uri)).intentSender
                         success(intentSender)
                     }
                 }
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                sdkInt >= Build.VERSION_CODES.Q -> {
                     val recoverable = failure?.findRecoverableSecurityException()
                     recoverable?.userAction?.actionIntent?.intentSender?.let { sender ->
                         success(sender)
@@ -53,10 +58,10 @@ class MediaStoreWritePermissionImpl(
 
     override fun requestBatch(uris: List<Uri>): Result<IntentSender?> {
         if (uris.isEmpty()) return success(null)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return success(null)
+        if (sdkInt < Build.VERSION_CODES.R) return success(null)
         if (canWriteAll(uris)) return success(null)
         return try {
-            success(MediaStore.createWriteRequest(contentResolver, uris).intentSender)
+            success(createWriteRequest(uris).intentSender)
         } catch (e: SecurityException) {
             success(null)
         } catch (e: Exception) {
@@ -71,7 +76,7 @@ class MediaStoreWritePermissionImpl(
     }
 
     private fun hasWriteExternalStoragePermission(): Boolean {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return true
+        if (sdkInt > Build.VERSION_CODES.P) return true
         return context.checkCallingOrSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
     }
