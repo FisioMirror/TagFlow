@@ -225,10 +225,12 @@ class TagEditorRepositoryImplTest {
     )
 
     private class FakeTrackMetadataProbe(
-        private val results: MutableList<TrackMetadata?>
+        results: List<TrackMetadata?>
     ) : TrackMetadataProbe {
+        private val pending = results.toMutableList()
+
         override suspend fun probe(track: Track): TrackMetadata? =
-            if (results.size > 1) results.removeAt(0) else results.firstOrNull()
+            if (pending.size > 1) pending.removeAt(0) else pending.firstOrNull()
     }
 
     private class FakeAudioTagEngine : AudioTagEngine {
