@@ -10,11 +10,9 @@ data class AutoFixItemEntity(
     val snapshotTitle: String?,
     val snapshotArtist: String?,
     val snapshotAlbum: String?,
-    val status: String = "PENDING",
-    val attemptCount: Int = 0,
-    val lastError: String? = null,
-    val appliedFields: String? = null,
-    val source: String? = null,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = System.currentTimeMillis()
+    val status: String,
+    val appliedFields: String?,
+    val source: String?,
+    val createdAt: Long,
+    val updatedAt: Long
 )

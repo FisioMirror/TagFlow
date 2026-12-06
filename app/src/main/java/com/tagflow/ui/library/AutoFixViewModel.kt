@@ -60,6 +60,8 @@ class AutoFixViewModel @Inject constructor(
                     snapshotArtist = track.artist,
                     snapshotAlbum = track.album,
                     status = "PENDING",
+                    appliedFields = null,
+                    source = null,
                     createdAt = now,
                     updatedAt = now
                 )
