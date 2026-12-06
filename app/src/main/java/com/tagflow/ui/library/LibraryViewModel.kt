@@ -106,8 +106,14 @@ class LibraryViewModel @Inject constructor(
                 }
                 .collect { event ->
                     when (event) {
+                        is LibraryScanEvent.Cached -> _uiState.update { state ->
+                            state.copy(tracks = event.tracks)
+                        }
                         is LibraryScanEvent.Started -> _uiState.update { state ->
-                            state.copy(tracks = emptyList())
+                            state.copy(
+                                foldersProcessed = 0,
+                                foldersTotal = 0
+                            )
                         }
                         is LibraryScanEvent.Progress -> _uiState.update { state ->
                             state.copy(

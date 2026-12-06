@@ -1,8 +1,13 @@
 package com.tagflow.data.repository
 
+import com.tagflow.data.local.CachedTrackDao
+import com.tagflow.data.local.toCachedEntity
+import com.tagflow.data.local.toSidecar
+import com.tagflow.data.local.toTrack
 import com.tagflow.data.media.MediaStoreLibraryDataSource
 import com.tagflow.domain.audio.AudioTagEngine
 import com.tagflow.domain.lyrics.LrcCodec
+import com.tagflow.domain.model.LibraryDiff
 import com.tagflow.domain.model.LibraryScanEvent
 import com.tagflow.domain.model.Lyrics
 import com.tagflow.domain.model.LyricsFolderIndex
@@ -22,40 +27,78 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
+private val trackOrder = compareBy<Track> { it.relativePath.lowercase(Locale.ROOT) }
+    .thenBy { it.displayName.lowercase(Locale.ROOT) }
+
 @Singleton
 class LibraryRepositoryImpl @Inject constructor(
     private val dataSource: MediaStoreLibraryDataSource,
     private val tagEngine: AudioTagEngine,
-    private val lyricsRepository: LyricsRepository
+    private val lyricsRepository: LyricsRepository,
+    private val cachedTrackDao: CachedTrackDao
 ) : LibraryRepository {
 
     override fun scan(): Flow<LibraryScanEvent> = flow {
-        val tracks = dataSource.queryTracks()
-            .filter { it.format.isSupported }
-            .sortedWith(
-                compareBy<Track> { it.relativePath.lowercase(Locale.ROOT) }
-                    .thenBy { it.displayName.lowercase(Locale.ROOT) }
-            )
-        emit(LibraryScanEvent.Started(tracks.size))
+        val cachedEntities = cachedTrackDao.getAll()
+        val cachedTracks = cachedEntities.map { it.toTrack() }.sortedWith(trackOrder)
+        if (cachedTracks.isNotEmpty()) {
+            emit(LibraryScanEvent.Cached(cachedTracks))
+        }
 
-        val folders = tracks.mapTo(LinkedHashSet()) { it.relativePath }
+        val mediaStoreTracks = dataSource.queryTracks()
+            .filter { it.format.isSupported }
+            .sortedWith(trackOrder)
+        emit(LibraryScanEvent.Started(mediaStoreTracks.size))
+
+        val diff = LibraryDiff.compute(mediaStoreTracks, cachedTracks)
+        val cachedById = cachedEntities.associateBy { it.mediaStoreId }
+        val unchangedIds = diff.unchangedTracks.mapTo(HashSet()) { it.mediaStoreId }
+
+        val foldersToIndex = LinkedHashSet<String>()
+        diff.newTracks.forEach { foldersToIndex += it.relativePath }
+        diff.changedTracks.forEach { foldersToIndex += it.relativePath }
+        mediaStoreTracks.forEach { track ->
+            if (cachedById[track.mediaStoreId]?.sidecarUri == null) {
+                foldersToIndex += track.relativePath
+            }
+        }
+
         val index = try {
-            lyricsRepository.indexFolders(folders)
+            lyricsRepository.indexFolders(foldersToIndex)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
             LyricsFolderIndex.Empty
         }
-        val tracksWithLyrics = tracks.map { track ->
-            track.copy(sidecar = index.find(track))
+
+        val resolved = mediaStoreTracks.map { track ->
+            val cached = cachedById[track.mediaStoreId]
+            val sidecar = if (track.mediaStoreId in unchangedIds && cached != null) {
+                cached.toSidecar() ?: index.find(track)
+            } else {
+                index.find(track)
+            }
+            track.copy(sidecar = sidecar)
+        }
+        val resolvedById = resolved.associateBy { it.mediaStoreId }
+
+        val now = System.currentTimeMillis()
+        val toUpsert = (diff.newTracks + diff.changedTracks).mapNotNull { track ->
+            resolvedById[track.mediaStoreId]?.toCachedEntity(now)
+        }
+        if (toUpsert.isNotEmpty()) {
+            cachedTrackDao.upsertAll(toUpsert)
+        }
+        if (diff.deletedIds.isNotEmpty()) {
+            cachedTrackDao.deleteMissing(diff.deletedIds)
         }
 
-        if (tracksWithLyrics.isEmpty()) {
+        if (resolved.isEmpty()) {
             emit(LibraryScanEvent.Completed(emptyList()))
             return@flow
         }
 
-        val groups = tracksWithLyrics
+        val groups = resolved
             .groupBy { it.relativePath }
             .toList()
             .sortedBy { it.first.lowercase(Locale.ROOT) }

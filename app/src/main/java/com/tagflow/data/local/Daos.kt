@@ -47,3 +47,21 @@ interface LyricsCacheDao {
     @Query("DELETE FROM lyrics_cache")
     suspend fun clear()
 }
+
+@Dao
+interface CachedTrackDao {
+    @Query("SELECT * FROM cached_tracks ORDER BY relative_path, display_name")
+    fun observeAll(): Flow<List<CachedTrackEntity>>
+
+    @Query("SELECT * FROM cached_tracks")
+    suspend fun getAll(): List<CachedTrackEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tracks: List<CachedTrackEntity>)
+
+    @Query("DELETE FROM cached_tracks WHERE media_store_id IN (:ids)")
+    suspend fun deleteMissing(ids: List<Long>)
+
+    @Query("SELECT * FROM cached_tracks WHERE media_store_id = :mediaStoreId LIMIT 1")
+    suspend fun findById(mediaStoreId: Long): CachedTrackEntity?
+}
