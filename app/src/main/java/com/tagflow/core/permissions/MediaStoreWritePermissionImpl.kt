@@ -54,6 +54,7 @@ class MediaStoreWritePermissionImpl(
     override fun requestBatch(uris: List<Uri>): Result<IntentSender?> {
         if (uris.isEmpty()) return success(null)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return success(null)
+        if (canWriteAll(uris)) return success(null)
         return try {
             success(MediaStore.createWriteRequest(contentResolver, uris).intentSender)
         } catch (e: SecurityException) {
@@ -61,6 +62,12 @@ class MediaStoreWritePermissionImpl(
         } catch (e: Exception) {
             failure(e)
         }
+    }
+
+    private fun canWriteAll(uris: List<Uri>): Boolean = uris.all { uri ->
+        runCatching {
+            contentResolver.openFileDescriptor(uri, "rw")?.use { }
+        }.isSuccess
     }
 
     private fun hasWriteExternalStoragePermission(): Boolean {
