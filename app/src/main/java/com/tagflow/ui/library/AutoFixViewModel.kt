@@ -3,8 +3,10 @@ package com.tagflow.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tagflow.data.autofix.AutoFixEngine
+import com.tagflow.data.repository.TagEditorRepositoryImpl
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.repository.LibraryRepository
+import com.tagflow.domain.repository.OnlineMetadataRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -36,9 +38,12 @@ data class AutoFixItem(
 
 @HiltViewModel
 class AutoFixViewModel @Inject constructor(
-    private val engine: AutoFixEngine,
+    private val onlineMetadataRepository: OnlineMetadataRepository,
+    private val tagEditorRepository: TagEditorRepositoryImpl,
     private val libraryRepository: LibraryRepository
 ) : ViewModel() {
+
+    private val engine = AutoFixEngine(onlineMetadataRepository, tagEditorRepository)
 
     private val _uiState = MutableStateFlow(AutoFixUiState())
     val uiState = _uiState.asStateFlow()

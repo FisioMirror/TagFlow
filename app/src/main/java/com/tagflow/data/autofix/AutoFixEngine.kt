@@ -5,7 +5,6 @@ import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.repository.OnlineMetadataRepository
-import javax.inject.Inject
 
 data class AutoFixOutcome(
     val trackUri: String,
@@ -16,7 +15,7 @@ data class AutoFixOutcome(
     val error: String? = null
 )
 
-class AutoFixEngine @Inject constructor(
+class AutoFixEngine constructor(
     private val metadataRepository: OnlineMetadataRepository,
     private val tagEditorRepository: TagEditorRepositoryImpl
 ) {
@@ -32,19 +31,19 @@ class AutoFixEngine @Inject constructor(
         val setFields = mutableMapOf<TagField, String>()
         if (metadata != null) {
             source = metadata.source
-            if (track.title.isNullOrBlank() && metadata.title.isNotBlank()) {
+                if (track.title.isNullOrBlank() && metadata.title?.isNotBlank() == true) {
                 setFields[TagField.TITLE] = metadata.title.orEmpty()
                 applied += "título"
             }
-            if (track.artist.isNullOrBlank() && metadata.artist.isNotBlank()) {
+            if (track.artist.isNullOrBlank() && metadata.artist?.isNotBlank() == true) {
                 setFields[TagField.ARTIST] = metadata.artist.orEmpty()
                 applied += "artista"
             }
-            if (track.album.isNullOrBlank() && metadata.album.isNotBlank()) {
+            if (track.album.isNullOrBlank() && metadata.album?.isNotBlank() == true) {
                 setFields[TagField.ALBUM] = metadata.album.orEmpty()
                 applied += "álbum"
             }
-            if (track.albumArtist.isNullOrBlank() && metadata.albumArtist.isNotBlank()) {
+            if (track.albumArtist.isNullOrBlank() && metadata.albumArtist?.isNotBlank() == true) {
                 setFields[TagField.ALBUM_ARTIST] = metadata.albumArtist.orEmpty()
                 applied += "artista álbum"
             }
@@ -52,7 +51,7 @@ class AutoFixEngine @Inject constructor(
                 setFields[TagField.YEAR] = metadata.year.toString()
                 applied += "año"
             }
-            if (track.genre.isNullOrBlank() && metadata.genre.isNotBlank()) {
+            if (track.genre.isNullOrBlank() && metadata.genre?.isNotBlank() == true) {
                 setFields[TagField.GENRE] = metadata.genre.orEmpty()
                 applied += "género"
             }
