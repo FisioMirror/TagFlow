@@ -74,3 +74,4 @@ class NvidiaAiClient @Inject constructor(
 }
 
 class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
+// CI rebuild
