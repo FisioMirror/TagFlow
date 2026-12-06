@@ -10,4 +10,5 @@ interface LyricsRepository {
     suspend fun findSidecar(track: Track): SidecarLyrics?
     suspend fun readSidecar(sidecar: SidecarLyrics): Result<Lyrics>
     suspend fun writeSidecar(track: Track, lyrics: Lyrics): Result<SidecarLyrics>
+    suspend fun deleteSidecar(sidecar: SidecarLyrics)
 }

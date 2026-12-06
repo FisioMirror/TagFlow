@@ -6,6 +6,9 @@ import com.tagflow.domain.model.AudioTagSnapshot
 import com.tagflow.domain.model.AudioTechnicalInfo
 import com.tagflow.domain.model.CoverArt
 import com.tagflow.domain.model.CoverSource
+import com.tagflow.domain.model.LyricsFormat
+import com.tagflow.domain.model.LyricsTarget
+import com.tagflow.domain.model.SidecarSnapshot
 import com.tagflow.domain.model.TrackTags
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,6 +33,7 @@ class TagSnapshotCodec @Inject constructor(
             root.put(FIELD_COVER, coverJson)
         }
         snapshot.embeddedLyrics?.let { lyrics -> root.put(FIELD_LYRICS, lyrics) }
+        snapshot.sidecar?.let { sidecar -> root.put(FIELD_SIDECAR, encodeSidecar(sidecar)) }
         root.put(FIELD_TECHNICAL, encodeTechnical(snapshot.technical))
         root.toString()
     }
@@ -44,8 +48,64 @@ class TagSnapshotCodec @Inject constructor(
             cover = root.optJSONObject(FIELD_COVER)?.let(::decodeCover),
             embeddedLyrics = root.optNullableString(FIELD_LYRICS),
             technical = root.optJSONObject(FIELD_TECHNICAL)?.let(::decodeTechnical)
-                ?: emptyTechnicalInfo()
+                ?: emptyTechnicalInfo(),
+            sidecar = root.optJSONObject(FIELD_SIDECAR)?.let(::decodeSidecar)
         )
+    }
+
+    fun sidecarChanged(beforeEncoded: String, afterEncoded: String): Boolean = runCatching {
+        sidecarKey(beforeEncoded) != sidecarKey(afterEncoded)
+    }.getOrDefault(false)
+
+    private fun sidecarKey(encoded: String): SidecarKey? {
+        val json = JSONObject(encoded).optJSONObject(FIELD_SIDECAR) ?: return null
+        return SidecarKey(
+            text = json.optString(FIELD_SIDECAR_TEXT, ""),
+            format = json.optString(FIELD_SIDECAR_FORMAT, "")
+        )
+    }
+
+    private fun encodeSidecar(sidecar: SidecarSnapshot): JSONObject = JSONObject().apply {
+        put(FIELD_SIDECAR_TEXT, sidecar.text)
+        put(FIELD_SIDECAR_FORMAT, sidecar.format.name)
+        put(FIELD_SIDECAR_TARGET, sidecar.target.name)
+        put(FIELD_SIDECAR_URI, sidecar.uri)
+        put(FIELD_SIDECAR_DISPLAY_NAME, sidecar.displayName)
+        put(FIELD_SIDECAR_RELATIVE_PATH, sidecar.relativePath)
+        putNullable(FIELD_SIDECAR_TITLE, sidecar.title)
+        putNullable(FIELD_SIDECAR_ARTIST, sidecar.artist)
+        putNullable(FIELD_SIDECAR_ALBUM, sidecar.album)
+    }
+
+    private fun decodeSidecar(json: JSONObject): SidecarSnapshot? {
+        val format = json.optNullableString(FIELD_SIDECAR_FORMAT)
+            ?.let { name -> LyricsFormat.entries.firstOrNull { it.name == name } }
+            ?: return null
+        val target = json.optNullableString(FIELD_SIDECAR_TARGET)
+            ?.let { name -> LyricsTarget.entries.firstOrNull { it.name == name } }
+            ?: format.toLyricsTarget()
+        val text = if (json.has(FIELD_SIDECAR_TEXT) && !json.isNull(FIELD_SIDECAR_TEXT)) {
+            json.optString(FIELD_SIDECAR_TEXT)
+        } else {
+            ""
+        }
+        if (text.isEmpty()) return null
+        return SidecarSnapshot(
+            text = text,
+            format = format,
+            target = target,
+            uri = json.optString(FIELD_SIDECAR_URI, ""),
+            displayName = json.optString(FIELD_SIDECAR_DISPLAY_NAME, ""),
+            relativePath = json.optString(FIELD_SIDECAR_RELATIVE_PATH, ""),
+            title = json.optNullableString(FIELD_SIDECAR_TITLE),
+            artist = json.optNullableString(FIELD_SIDECAR_ARTIST),
+            album = json.optNullableString(FIELD_SIDECAR_ALBUM)
+        )
+    }
+
+    private fun LyricsFormat.toLyricsTarget(): LyricsTarget = when (this) {
+        LyricsFormat.LRC -> LyricsTarget.SIDECAR_LRC
+        LyricsFormat.TXT -> LyricsTarget.SIDECAR_TXT
     }
 
     private fun encodeTags(tags: TrackTags): JSONObject = JSONObject().apply {
@@ -157,7 +217,7 @@ class TagSnapshotCodec @Inject constructor(
     }
 
     private companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val FIELD_VERSION = "version"
         const val FIELD_TAGS = "tags"
         const val FIELD_COVER = "cover"
@@ -166,5 +226,20 @@ class TagSnapshotCodec @Inject constructor(
         const val FIELD_COVER_SOURCE = "source"
         const val FIELD_LYRICS = "embeddedLyrics"
         const val FIELD_TECHNICAL = "technical"
+        const val FIELD_SIDECAR = "sidecar"
+        const val FIELD_SIDECAR_TEXT = "text"
+        const val FIELD_SIDECAR_FORMAT = "format"
+        const val FIELD_SIDECAR_TARGET = "target"
+        const val FIELD_SIDECAR_URI = "uri"
+        const val FIELD_SIDECAR_DISPLAY_NAME = "displayName"
+        const val FIELD_SIDECAR_RELATIVE_PATH = "relativePath"
+        const val FIELD_SIDECAR_TITLE = "title"
+        const val FIELD_SIDECAR_ARTIST = "artist"
+        const val FIELD_SIDECAR_ALBUM = "album"
     }
+
+    private data class SidecarKey(
+        val text: String,
+        val format: String
+    )
 }

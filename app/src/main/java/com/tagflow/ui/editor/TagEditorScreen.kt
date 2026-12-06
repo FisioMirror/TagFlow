@@ -507,6 +507,13 @@ private fun HistorySection(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (entry.hasSidecarChange) {
+                            Text(
+                                text = "Letra externa",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         if (entry.canRevert) {
                             androidx.compose.material3.TextButton(
                                 onClick = { onRevert(entry.id) },

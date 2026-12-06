@@ -1,23 +1,33 @@
 package com.tagflow.data.history
 
+import android.content.Context
 import com.tagflow.domain.model.AudioFormat
 import com.tagflow.domain.model.AudioTagSnapshot
 import com.tagflow.domain.model.AudioTechnicalInfo
 import com.tagflow.domain.model.CoverArt
 import com.tagflow.domain.model.CoverSource
+import com.tagflow.domain.model.LyricsFormat
+import com.tagflow.domain.model.LyricsTarget
+import com.tagflow.domain.model.SidecarSnapshot
 import com.tagflow.domain.model.TrackTags
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import java.io.File
 import java.nio.file.Files
 
 class TagSnapshotCodecTest {
 
     private val tempDir = Files.createTempDirectory("tagflow_test_").toFile()
-    private val artifactStore = HistoryArtifactStore(tempDir)
+    private val artifactStore = HistoryArtifactStore(
+        mock(Context::class.java).also { context ->
+            `when`(context.filesDir).thenReturn(tempDir)
+        }
+    )
     private val codec = TagSnapshotCodec(artifactStore)
 
     @Test
@@ -219,6 +229,87 @@ class TagSnapshotCodecTest {
 
         assertNotNull(artifactStore.retrieve(hash1))
         assertNull(artifactStore.retrieve(hash2))
+    }
+
+    @Test
+    fun `v3 round trip preserves sidecar snapshot`() {
+        val sidecar = SidecarSnapshot(
+            text = "[00:01.00]Hola\n[00:05.00]Mundo",
+            format = LyricsFormat.LRC,
+            target = LyricsTarget.SIDECAR_LRC,
+            uri = "content://music/song.lrc",
+            displayName = "song.lrc",
+            relativePath = "Music/Album",
+            title = "Canción",
+            artist = "Artista",
+            album = "Álbum"
+        )
+        val snapshot = AudioTagSnapshot(
+            tags = TrackTags(title = "Canción"),
+            cover = null,
+            embeddedLyrics = null,
+            technical = emptyTechnicalInfo(),
+            sidecar = sidecar
+        )
+
+        val decoded = codec.decode(codec.encode(snapshot).getOrThrow()).getOrThrow()
+
+        assertEquals(sidecar, decoded.sidecar)
+    }
+
+    @Test
+    fun `v2 snapshot without sidecar decodes with null sidecar`() {
+        val v2 = """{"version":2,"tags":{"title":"Viejo"}}"""
+
+        val decoded = codec.decode(v2).getOrThrow()
+
+        assertEquals("Viejo", decoded.tags.title)
+        assertNull(decoded.sidecar)
+    }
+
+    @Test
+    fun `sidecarChanged detects added removed and modified sidecars`() {
+        val withoutSidecar = AudioTagSnapshot(
+            tags = TrackTags(title = "T"),
+            cover = null,
+            embeddedLyrics = null,
+            technical = emptyTechnicalInfo()
+        )
+        val withSidecar = withoutSidecar.copy(
+            sidecar = SidecarSnapshot(
+                text = "letra",
+                format = LyricsFormat.TXT,
+                target = LyricsTarget.SIDECAR_TXT
+            )
+        )
+        val changedSidecar = withSidecar.copy(
+            sidecar = withSidecar.sidecar?.copy(text = "otra letra")
+        )
+
+        val plain = codec.encode(withoutSidecar).getOrThrow()
+        val added = codec.encode(withSidecar).getOrThrow()
+        val modified = codec.encode(changedSidecar).getOrThrow()
+
+        assertTrue(codec.sidecarChanged(plain, added))
+        assertTrue(codec.sidecarChanged(added, plain))
+        assertTrue(codec.sidecarChanged(added, modified))
+    }
+
+    @Test
+    fun `sidecarChanged is false when sidecar content is identical`() {
+        val sidecar = SidecarSnapshot(
+            text = "letra",
+            format = LyricsFormat.TXT,
+            target = LyricsTarget.SIDECAR_TXT
+        )
+        val first = codec.encode(
+            AudioTagSnapshot(TrackTags(), null, null, emptyTechnicalInfo(), sidecar)
+        ).getOrThrow()
+        val second = codec.encode(
+            AudioTagSnapshot(TrackTags(), null, null, emptyTechnicalInfo(), sidecar)
+        ).getOrThrow()
+
+        assertTrue(!codec.sidecarChanged(first, second))
     }
 
     private fun emptyTechnicalInfo(): AudioTechnicalInfo = AudioTechnicalInfo(

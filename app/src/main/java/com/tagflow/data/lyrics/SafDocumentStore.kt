@@ -198,6 +198,16 @@ class SafDocumentStore @Inject constructor(
         )
     }
 
+    suspend fun deleteSidecar(sidecar: SidecarLyrics) = withContext(Dispatchers.IO) {
+        val uri = runCatching { Uri.parse(sidecar.uri) }.getOrNull()
+        if (uri != null) {
+            val document = runCatching { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
+            runCatching { document?.delete() }
+        }
+        // El listado cacheado de la carpeta ya no refleja el archivo borrado.
+        childrenCache.clear()
+    }
+
     private fun writeSidecarContent(uri: Uri, content: String) {
         openSidecarOutput(uri).bufferedWriter(Charsets.UTF_8).use { writer ->
             writer.write(content)

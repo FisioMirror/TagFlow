@@ -68,4 +68,8 @@ class LyricsRepositoryImpl @Inject constructor(
     } catch (error: Exception) {
         Result.failure(error)
     }
+
+    override suspend fun deleteSidecar(sidecar: SidecarLyrics) {
+        documentStore.deleteSidecar(sidecar)
+    }
 }

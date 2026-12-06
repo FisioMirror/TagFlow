@@ -40,7 +40,20 @@ data class AudioTagSnapshot(
     val tags: TrackTags,
     val cover: CoverArt?,
     val embeddedLyrics: String?,
-    val technical: AudioTechnicalInfo
+    val technical: AudioTechnicalInfo,
+    val sidecar: SidecarSnapshot? = null
+)
+
+data class SidecarSnapshot(
+    val text: String,
+    val format: LyricsFormat,
+    val target: LyricsTarget,
+    val uri: String = "",
+    val displayName: String = "",
+    val relativePath: String = "",
+    val title: String? = null,
+    val artist: String? = null,
+    val album: String? = null
 )
 
 class LyricsFolderIndex(
