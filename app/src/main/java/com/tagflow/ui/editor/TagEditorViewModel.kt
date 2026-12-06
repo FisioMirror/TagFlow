@@ -26,10 +26,10 @@ import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.model.TrackTags
 import com.tagflow.domain.repository.LibraryRepository
+import com.tagflow.data.repository.LyricsRepositoryImpl
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
-import com.tagflow.domain.repository.SettingsRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import com.tagflow.data.ai.AiMetadataAssistant
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,7 +88,7 @@ class TagEditorViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val libraryRepository: LibraryRepository,
     private val tagEditorRepository: TagEditorRepository,
-    private val lyricsRepository: LyricsRepository,
+    private val lyricsRepository: LyricsRepositoryImpl,
     private val onlineLyricsRepository: OnlineLyricsRepository,
     private val onlineArtworkRepository: OnlineArtworkRepository,
     private val onlineMetadataRepository: OnlineMetadataRepository,
