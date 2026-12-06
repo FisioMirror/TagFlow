@@ -58,7 +58,8 @@ internal object ItunesArtworkMapper {
                 primaryGenreName = item.optString("primaryGenreName").takeIf { it.isNotBlank() },
                 discNumber = item.optInt("discNumber", 0).takeIf { it > 0 },
                 trackCount = item.optInt("trackCount", 0).takeIf { it > 0 },
-                discCount = item.optInt("discCount", 0).takeIf { it > 0 }
+                discCount = item.optInt("discCount", 0).takeIf { it > 0 },
+                trackTimeMillis = item.optLong("trackTimeMillis", 0L).takeIf { it > 0 }
             )
         }
         return candidates
@@ -72,11 +73,25 @@ internal object ItunesArtworkMapper {
         val album = TrackQueryCleaner.cleanAlbum(track)
 
         return candidates.maxByOrNull { candidate ->
-            score(candidate, title, artist, album)
+            score(candidate, title, artist, album, track.durationMs)
         }
     }
 
-    private fun score(candidate: ItunesCandidate, title: String, artist: String?, album: String?): Int {
+    fun rankCandidates(candidates: List<ItunesCandidate>, trackDurationMs: Long): List<ItunesCandidate> {
+        return candidates
+            .map { it to score(it, "", "", null, trackDurationMs) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .map { it.first }
+    }
+
+    private fun score(
+        candidate: ItunesCandidate,
+        title: String,
+        artist: String?,
+        album: String?,
+        trackDurationMs: Long
+    ): Int {
         var score = 0
 
         val candidateTitle = candidate.trackName.orEmpty().lowercase(Locale.ROOT)
@@ -98,6 +113,15 @@ internal object ItunesArtworkMapper {
             val searchAlbum = album.lowercase(Locale.ROOT)
             if (candidateAlbum == searchAlbum) score += 20
             else if (candidateAlbum.contains(searchAlbum) || searchAlbum.contains(candidateAlbum)) score += 10
+        }
+
+        // La duración es la señal más fiable para distinguir versiones (Live, Acústico, Remix, radio edit).
+        val candidateDuration = candidate.trackTimeMillis ?: 0L
+        val diff = abs(candidateDuration - trackDurationMs)
+        score += when {
+            diff <= 2000 -> 30
+            diff <= 5000 -> 15
+            else -> 0
         }
 
         return score
@@ -137,5 +161,6 @@ data class ItunesCandidate(
     val primaryGenreName: String?,
     val discNumber: Int?,
     val trackCount: Int?,
-    val discCount: Int?
+    val discCount: Int?,
+    val trackTimeMillis: Long?
 )

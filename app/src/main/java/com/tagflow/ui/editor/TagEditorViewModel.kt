@@ -11,6 +11,7 @@ import com.tagflow.core.permissions.MediaStoreWritePermission
 import com.tagflow.data.artwork.ArtworkLoader
 import com.tagflow.data.tags.ImageMimeTypes
 import com.tagflow.domain.lyrics.LrcCodec
+import com.tagflow.domain.model.CoverCandidate
 import com.tagflow.domain.model.CoverArt
 import com.tagflow.domain.model.CoverMutation
 import com.tagflow.domain.model.LyricsFormat
@@ -34,6 +35,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,7 +65,9 @@ data class TagEditorUiState(
     val history: List<TagHistoryEntry> = emptyList(),
     val isOnlineLyricsLoading: Boolean = false,
     val isOnlineArtworkLoading: Boolean = false,
-    val isOnlineMetadataLoading: Boolean = false,
+    val isSearchingArtworkCandidates: Boolean = false,
+    val artworkCandidates: List<CoverCandidate> = emptyList(),
+    val artworkThumbnails: Map<String, ImageBitmap> = emptyMap(),
     val error: String? = null,
     val message: String? = null,
     val pendingIntentSender: IntentSender? = null,
@@ -316,6 +321,96 @@ class TagEditorViewModel @Inject constructor(
             }
         )
         return next.copy(hasChanges = computeHasChanges(next))
+    }
+
+    fun searchOnlineArtworkCandidates() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isSearchingArtworkCandidates) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSearchingArtworkCandidates = true,
+                    artworkCandidates = emptyList(),
+                    artworkThumbnails = emptyMap(),
+                    error = null,
+                    message = null
+                )
+            }
+            val result = onlineArtworkRepository.searchCandidates(track)
+            val candidates = result.getOrNull() ?: emptyList()
+            val thumbnails = mutableMapOf<String, ImageBitmap>()
+            if (candidates.isNotEmpty()) {
+                candidates.forEach { candidate ->
+                    try {
+                        val thumbResult = onlineArtworkRepository.fetchArtwork(candidate.artworkUrl100)
+                        val cover = thumbResult.getOrNull()
+                        val bitmap = cover?.bytes?.let {
+                            BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap()
+                        }
+                        if (bitmap != null) {
+                            thumbnails[candidate.artworkUrl100] = bitmap
+                        }
+                    } catch (_: Exception) {
+                        // Se ignora la miniatura fallida; el candidato sigue aplicable con la URL HD.
+                    }
+                }
+            }
+            _uiState.update {
+                it.copy(
+                    isSearchingArtworkCandidates = false,
+                    artworkCandidates = candidates,
+                    artworkThumbnails = thumbnails.toMap(),
+                    message = if (candidates.isEmpty()) {
+                        "No se encontraron portadas candidatas para esta pista."
+                    } else {
+                        "Se encontraron ${candidates.size} candidatas. Tocá una para aplicarla."
+                    }
+                )
+            }
+        }
+    }
+
+    fun selectArtworkCandidate(candidate: CoverCandidate) {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isOnlineArtworkLoading = true, error = null, message = null)
+            }
+            val result = onlineArtworkRepository.fetchArtwork(candidate.artworkUrlHd)
+            val artwork = result.getOrNull()
+            if (artwork == null) {
+                _uiState.update {
+                    it.copy(
+                        isOnlineArtworkLoading = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "No se pudo aplicar la portada elegida."
+                        ) ?: "No se pudo aplicar la portada elegida."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current ->
+                val next = current.copy(
+                    coverBytes = artwork.bytes,
+                    coverMimeType = artwork.mimeType,
+                    coverRemoved = false,
+                    isOnlineArtworkLoading = false,
+                    artworkCandidates = emptyList(),
+                    artworkThumbnails = emptyMap(),
+                    message = "Portada de ${candidate.artist ?: candidate.title ?: "desconocido"} aplicada."
+                )
+                next.copy(hasChanges = computeHasChanges(next))
+            }
+        }
+    }
+
+    fun clearArtworkCandidates() {
+        _uiState.update {
+            it.copy(artworkCandidates = emptyList(), artworkThumbnails = emptyMap())
+        }
     }
 
     fun save() {

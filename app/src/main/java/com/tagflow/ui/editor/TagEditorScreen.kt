@@ -9,6 +9,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tagflow.core.permissions.AudioPermissions
+import com.tagflow.domain.model.CoverCandidate
 import com.tagflow.domain.model.LyricsTarget
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagHistoryEntry
@@ -207,7 +209,9 @@ fun TagEditorScreen(
                 onLyricsTargetChange = viewModel::selectLyricsTarget,
                 onSearchOnlineLyrics = viewModel::searchOnlineLyrics,
                 onSearchOnlineArtwork = viewModel::searchOnlineArtwork,
-                onSearchOnlineMetadata = viewModel::searchOnlineMetadata,
+                onSearchOnlineArtworkCandidates = viewModel::searchOnlineArtworkCandidates,
+                onSelectArtworkCandidate = viewModel::selectArtworkCandidate,
+                onClearArtworkCandidates = viewModel::clearArtworkCandidates,
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -271,6 +275,9 @@ private fun EditorContent(
     onLyricsTargetChange: (LyricsTarget) -> Unit,
     onSearchOnlineLyrics: () -> Unit,
     onSearchOnlineArtwork: () -> Unit,
+    onSearchOnlineArtworkCandidates: () -> Unit,
+    onSelectArtworkCandidate: (CoverCandidate) -> Unit,
+    onClearArtworkCandidates: () -> Unit,
     onSearchOnlineMetadata: () -> Unit,
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
@@ -292,7 +299,10 @@ private fun EditorContent(
             state = state,
             onPickCover = onCoverPick,
             onRemoveCover = onCoverRemove,
-            onSearchOnline = onSearchOnlineArtwork
+            onSearchOnline = onSearchOnlineArtwork,
+            onSearchOnlineCandidates = onSearchOnlineArtworkCandidates,
+            onSelectCandidate = onSelectArtworkCandidate,
+            onClearCandidates = onClearArtworkCandidates
         )
         FieldsSection(
             state = state,
@@ -324,7 +334,10 @@ private fun CoverSection(
     state: TagEditorUiState,
     onPickCover: () -> Unit,
     onRemoveCover: () -> Unit,
-    onSearchOnline: () -> Unit
+    onSearchOnline: () -> Unit,
+    onSearchOnlineCandidates: () -> Unit,
+    onSelectCandidate: (CoverCandidate) -> Unit,
+    onClearCandidates: () -> Unit
 ) {
     val track = state.track ?: return
     EditorSection(title = "Portada") {
@@ -409,6 +422,96 @@ private fun CoverSection(
                             "Buscar portada online"
                         }
                     )
+                }
+
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onSearchOnlineCandidates,
+                    enabled = !state.isSearchingArtworkCandidates,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isSearchingArtworkCandidates) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (state.isSearchingArtworkCandidates) {
+                            "Buscando candidatas…"
+                        } else {
+                            "Buscar portadas candidatas"
+                        }
+                    )
+                }
+
+                if (state.artworkCandidates.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Portadas candidatas",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.artworkCandidates.forEach { candidate ->
+                            val thumbnail = state.artworkThumbnails[candidate.artworkUrl100]
+                            Card(
+                                modifier = Modifier.size(112.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(4.dp)
+                                        .clickable { onSelectCandidate(candidate) },
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (thumbnail != null) {
+                                        Image(
+                                            bitmap = thumbnail,
+                                            contentDescription = "Portada candidata de ${candidate.title ?: ""}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(80.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                        )
+                                    } else {
+                                        androidx.compose.material3.OutlinedButton(
+                                            onClick = { onSelectCandidate(candidate) },
+                                            modifier = Modifier.size(80.dp)
+                                        ) {
+                                            Text("IMG", style = MaterialTheme.typography.caption)
+                                        }
+                                    }
+                                    Text(
+                                        text = candidate.title ?: candidate.artist ?: "Sin título",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = candidate.artist ?: "",
+                                        style = MaterialTheme.typography.caption,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    androidx.compose.material3.TextButton(onClick = onClearCandidates) {
+                        Text("Ocultar candidatas")
+                    }
                 }
             }
         }
