@@ -10,3 +10,5 @@
 app/build
 app/schemas
 *.hprof
+# APKs de build y referencia (no versionar)
+*.apk
