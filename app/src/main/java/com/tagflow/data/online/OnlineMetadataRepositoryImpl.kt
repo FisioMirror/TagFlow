@@ -107,12 +107,13 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
     private fun pickBestItunes(results: JSONArray, track: Track): JSONObject? {
         val cleanTitle = TrackQueryCleaner.cleanTitle(track) ?: ""
         val cleanArtist = TrackQueryCleaner.cleanArtist(track) ?: ""
+        val cleanAlbum = TrackQueryCleaner.cleanAlbum(track) ?: ""
         var best: JSONObject? = null
         var bestScore = -1
 
         for (i in 0 until results.length()) {
             val item = results.optJSONObject(i) ?: continue
-            val score = scoreItunes(item, cleanTitle, cleanArtist)
+            val score = scoreItunes(item, cleanTitle, cleanArtist, cleanAlbum)
             if (score > bestScore) {
                 bestScore = score
                 best = item
@@ -140,7 +141,7 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
         return if (bestScore > 0) best else null
     }
 
-    private fun scoreItunes(item: JSONObject, cleanTitle: String, cleanArtist: String): Int {
+    private fun scoreItunes(item: JSONObject, cleanTitle: String, cleanArtist: String, cleanAlbum: String): Int {
         var score = 0
         val itemTitle = item.optString("trackName", "").lowercase()
         val itemArtist = item.optString("artistName", "").lowercase()
@@ -154,10 +155,9 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
             else if (itemArtist.contains(cleanArtist.lowercase()) || cleanArtist.lowercase().contains(itemArtist)) score += 15
         }
 
-        if (track.album?.isNotBlank() == true) {
-            val searchAlbum = track.album!!.lowercase()
-            if (itemAlbum == searchAlbum) score += 20
-            else if (itemAlbum.contains(searchAlbum) || searchAlbum.contains(itemAlbum)) score += 10
+        if (cleanAlbum.isNotBlank()) {
+            if (itemAlbum == cleanAlbum.lowercase()) score += 20
+            else if (itemAlbum.contains(cleanAlbum.lowercase()) || cleanAlbum.lowercase().contains(itemAlbum)) score += 10
         }
 
         return score
