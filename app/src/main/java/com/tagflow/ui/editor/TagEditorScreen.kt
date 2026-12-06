@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,6 +43,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -197,7 +201,7 @@ fun TagEditorScreen(
             else -> EditorContent(
                 state = state,
                 onFieldChange = viewModel::updateField,
-                onCoverPick = viewModel::chooseCover,
+                onCoverPick = { coverPicker.launch(arrayOf("image/*")) },
                 onCoverRemove = viewModel::removeCover,
                 onLyricsChange = viewModel::updateLyrics,
                 onLyricsTargetChange = viewModel::selectLyricsTarget,
@@ -428,6 +432,7 @@ private fun FieldRow(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LyricsSection(
     state: TagEditorUiState,
@@ -436,15 +441,16 @@ private fun LyricsSection(
 ) {
     EditorSection(title = "Letra") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            androidx.compose.material3.SegmentedButton(
-                selected = { state.lyricsTarget },
-                onClick = { onLyricsTargetChange(it) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                LyricsTarget.entries.forEach { target ->
-                    androidx.compose.material3.Segment(
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                LyricsTarget.entries.forEachIndexed { index, target ->
+                    SegmentedButton(
+                        selected = state.lyricsTarget == target,
                         onClick = { onLyricsTargetChange(target) },
-                        label = { Text(text = target.displayName) }
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = LyricsTarget.entries.size
+                        ),
+                        label = { Text(text = target.spanishLabel()) }
                     )
                 }
             }

@@ -661,6 +661,12 @@ internal fun TagField.spanishLabel(): String = when (this) {
     TagField.COMMENT -> "Comentario"
 }
 
+internal fun LyricsTarget.spanishLabel(): String = when (this) {
+    LyricsTarget.EMBEDDED -> "Embebida"
+    LyricsTarget.SIDECAR_LRC -> "Archivo .lrc"
+    LyricsTarget.SIDECAR_TXT -> "Archivo .txt"
+}
+
 private fun TrackTags.rawFieldValue(field: TagField): String = when (field) {
     TagField.TITLE -> title
     TagField.ARTIST -> artist
