@@ -205,6 +205,8 @@ fun TagEditorScreen(
                 onCoverRemove = viewModel::removeCover,
                 onLyricsChange = viewModel::updateLyrics,
                 onLyricsTargetChange = viewModel::selectLyricsTarget,
+                onSearchOnlineLyrics = viewModel::searchOnlineLyrics,
+                onSearchOnlineArtwork = viewModel::searchOnlineArtwork,
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -266,6 +268,8 @@ private fun EditorContent(
     onCoverRemove: () -> Unit,
     onLyricsChange: (String) -> Unit,
     onLyricsTargetChange: (LyricsTarget) -> Unit,
+    onSearchOnlineLyrics: () -> Unit,
+    onSearchOnlineArtwork: () -> Unit,
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
     onDiscard: () -> Unit,
@@ -285,7 +289,8 @@ private fun EditorContent(
         CoverSection(
             state = state,
             onPickCover = onCoverPick,
-            onRemoveCover = onCoverRemove
+            onRemoveCover = onCoverRemove,
+            onSearchOnline = onSearchOnlineArtwork
         )
         FieldsSection(
             state = state,
@@ -294,7 +299,8 @@ private fun EditorContent(
         LyricsSection(
             state = state,
             onLyricsChange = onLyricsChange,
-            onLyricsTargetChange = onLyricsTargetChange
+            onLyricsTargetChange = onLyricsTargetChange,
+            onSearchOnline = onSearchOnlineLyrics
         )
         HistorySection(
             state = state,
@@ -314,7 +320,8 @@ private fun EditorContent(
 private fun CoverSection(
     state: TagEditorUiState,
     onPickCover: () -> Unit,
-    onRemoveCover: () -> Unit
+    onRemoveCover: () -> Unit,
+    onSearchOnline: () -> Unit
 ) {
     val track = state.track ?: return
     EditorSection(title = "Portada") {
@@ -380,6 +387,26 @@ private fun CoverSection(
                         }
                     }
                 }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onSearchOnline,
+                    enabled = !state.isOnlineArtworkLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isOnlineArtworkLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (state.isOnlineArtworkLoading) {
+                            "Buscando portada…"
+                        } else {
+                            "Buscar portada online"
+                        }
+                    )
+                }
             }
         }
     }
@@ -437,7 +464,8 @@ private fun FieldRow(
 private fun LyricsSection(
     state: TagEditorUiState,
     onLyricsChange: (String) -> Unit,
-    onLyricsTargetChange: (LyricsTarget) -> Unit
+    onLyricsTargetChange: (LyricsTarget) -> Unit,
+    onSearchOnline: () -> Unit
 ) {
     EditorSection(title = "Letra") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -453,6 +481,26 @@ private fun LyricsSection(
                         label = { Text(text = target.spanishLabel()) }
                     )
                 }
+            }
+            androidx.compose.material3.OutlinedButton(
+                onClick = onSearchOnline,
+                enabled = !state.isOnlineLyricsLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (state.isOnlineLyricsLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (state.isOnlineLyricsLoading) {
+                        "Buscando letra…"
+                    } else {
+                        "Buscar letra online"
+                    }
+                )
             }
             androidx.compose.material3.OutlinedTextField(
                 value = state.lyricsText,

@@ -25,6 +25,8 @@ import com.tagflow.domain.model.Track
 import com.tagflow.domain.model.TrackTags
 import com.tagflow.domain.repository.LibraryRepository
 import com.tagflow.domain.repository.LyricsRepository
+import com.tagflow.domain.repository.OnlineArtworkRepository
+import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -56,6 +58,8 @@ data class TagEditorUiState(
     val originalLyricsText: String = "",
     val originalLyricsTarget: LyricsTarget? = null,
     val history: List<TagHistoryEntry> = emptyList(),
+    val isOnlineLyricsLoading: Boolean = false,
+    val isOnlineArtworkLoading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
     val pendingIntentSender: IntentSender? = null,
@@ -71,6 +75,8 @@ class TagEditorViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val tagEditorRepository: TagEditorRepository,
     private val lyricsRepository: LyricsRepository,
+    private val onlineLyricsRepository: OnlineLyricsRepository,
+    private val onlineArtworkRepository: OnlineArtworkRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
     @ApplicationContext private val context: Context
@@ -164,6 +170,84 @@ class TagEditorViewModel @Inject constructor(
         _uiState.update { current ->
             val next = current.copy(lyricsTarget = target, error = null)
             next.copy(hasChanges = computeHasChanges(next))
+        }
+    }
+
+    fun searchOnlineLyrics() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isOnlineLyricsLoading) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isOnlineLyricsLoading = true,
+                    error = null,
+                    message = null
+                )
+            }
+            val result = onlineLyricsRepository.search(track)
+            val lyrics = result.getOrNull()
+            if (lyrics == null) {
+                _uiState.update {
+                    it.copy(
+                        isOnlineLyricsLoading = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "No se encontraron letras online para esta pista."
+                        ) ?: "No se encontraron letras online para esta pista."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current ->
+                val next = current.copy(
+                    lyricsText = lyrics.raw,
+                    isOnlineLyricsLoading = false,
+                    message = if (lyrics.fromCache) {
+                        "Letra recuperada de la caché de ${lyrics.source}."
+                    } else {
+                        "Letra encontrada en ${lyrics.source}."
+                    }
+                )
+                next.copy(hasChanges = computeHasChanges(next))
+            }
+        }
+    }
+
+    fun searchOnlineArtwork() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isOnlineArtworkLoading) return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isOnlineArtworkLoading = true,
+                    error = null,
+                    message = null
+                )
+            }
+            val result = onlineArtworkRepository.search(track)
+            val artwork = result.getOrNull()
+            if (artwork == null) {
+                _uiState.update {
+                    it.copy(
+                        isOnlineArtworkLoading = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "No se encontró una portada online para esta pista."
+                        ) ?: "No se encontró una portada online para esta pista."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current ->
+                val next = current.copy(
+                    coverBytes = artwork.bytes,
+                    coverMimeType = artwork.mimeType,
+                    coverRemoved = false,
+                    isOnlineArtworkLoading = false,
+                    message = "Portada encontrada en iTunes."
+                )
+                next.copy(hasChanges = computeHasChanges(next))
+            }
         }
     }
 
