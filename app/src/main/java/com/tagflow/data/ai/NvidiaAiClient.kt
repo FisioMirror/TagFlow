@@ -50,7 +50,7 @@ class NvidiaAiClient @Inject constructor(
                 .addHeader("Authorization", "Bearer $apiKey")
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .post(RequestBody.create(body.toString(), "application/json".toMediaType()!!))
+                .post(RequestBody.create(body.toString(), MediaType.Companion.parse("application/json")!!))
                 .build()
 
             val response: Response = client.newCall(request).execute()
