@@ -14,5 +14,5 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    fun bindTagEditorRepository(impl: TagEditorRepositoryImpl): TagEditorRepository
+    abstract fun bindTagEditorRepository(impl: TagEditorRepositoryImpl): TagEditorRepository
 }
