@@ -1,5 +1,7 @@
 package com.tagflow.di
 
+import com.tagflow.data.ai.AiMetadataAssistant
+import com.tagflow.data.ai.NvidiaAiClient
 import com.tagflow.data.online.ItunesOnlineArtworkRepository
 import com.tagflow.data.online.LrclibOnlineLyricsRepository
 import com.tagflow.data.online.OnlineMetadataRepositoryImpl
@@ -42,5 +44,15 @@ abstract class NetworkModule {
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
             .build()
+
+        @Provides
+        @Singleton
+        fun provideNvidiaAiClient(client: OkHttpClient): NvidiaAiClient =
+            NvidiaAiClient(client)
+
+        @Provides
+        @Singleton
+        fun provideAiMetadataAssistant(client: NvidiaAiClient): AiMetadataAssistant =
+            AiMetadataAssistant(client)
     }
 }
