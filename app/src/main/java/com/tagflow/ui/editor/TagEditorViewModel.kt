@@ -92,8 +92,6 @@ class TagEditorViewModel @Inject constructor(
     private val onlineLyricsRepository: OnlineLyricsRepository,
     private val onlineArtworkRepository: OnlineArtworkRepository,
     private val onlineMetadataRepository: OnlineMetadataRepository,
-    private val aiMetadataAssistant: AiMetadataAssistant,
-    private val settingsRepository: SettingsRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
     @ApplicationContext private val context: Context
@@ -123,16 +121,6 @@ class TagEditorViewModel @Inject constructor(
             }
         } else {
             loadTrack(id)
-        }
-        viewModelScope.launch {
-            settingsRepository.aiEnabled.collectLatest { enabled ->
-                _uiState.update { it.copy(aiEnabled = enabled) }
-            }
-        }
-        viewModelScope.launch {
-            settingsRepository.aiApiKey.collectLatest { key ->
-                _uiState.update { it.copy(aiApiKey = key) }
-            }
         }
     }
 

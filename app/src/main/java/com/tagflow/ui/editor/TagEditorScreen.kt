@@ -213,7 +213,7 @@ fun TagEditorScreen(
                 onSearchOnlineArtworkCandidates = viewModel::searchOnlineArtworkCandidates,
                 onSelectArtworkCandidate = viewModel::selectArtworkCandidate,
                 onClearArtworkCandidates = viewModel::clearArtworkCandidates,
-                onSuggestWithAi = viewModel::suggestWithAi,
+
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -281,7 +281,7 @@ private fun EditorContent(
     onSearchOnlineArtworkCandidates: () -> Unit,
     onSelectArtworkCandidate: (CoverCandidate) -> Unit,
     onClearArtworkCandidates: () -> Unit,
-    onSuggestWithAi: () -> Unit,
+
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
     onDiscard: () -> Unit,
@@ -310,8 +310,7 @@ private fun EditorContent(
         FieldsSection(
             state = state,
             onFieldChange = onFieldChange,
-            onSearchOnlineMetadata = onSearchOnlineMetadata,
-            onSuggestWithAi = onSuggestWithAi
+            onSearchOnlineMetadata = onSearchOnlineMetadata
         )
         LyricsSection(
             state = state,
@@ -555,26 +554,6 @@ private fun FieldsSection(
                     field = field,
                     value = state.fields[field] ?: "",
                     onChange = { onFieldChange(field, it) }
-                )
-            }
-            androidx.compose.material3.OutlinedButton(
-                onClick = onSuggestWithAi,
-                enabled = state.aiEnabled && state.aiApiKey != null && !state.isAiSuggesting,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (state.isAiSuggesting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    if (state.isAiSuggesting) {
-                        "Sugiriendo con IA…"
-                    } else {
-                        "Sugerir metadatos con IA"
-                    }
                 )
             }
         }
