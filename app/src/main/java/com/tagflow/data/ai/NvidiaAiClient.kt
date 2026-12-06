@@ -1,5 +1,7 @@
 package com.tagflow.data.ai
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,14 +32,14 @@ class NvidiaAiClient @Inject constructor(
         userPrompt: String,
         temperature: Double = 0.2,
         maxTokens: Int = 512
-    ): Result<ChatResponse> = okhttp3.kotlin.coroutines.withContext(
-        kotlinx.coroutines.Dispatchers.IO
+    ): Result<ChatResponse> = withContext(
+        Dispatchers.IO
     ) {
         try {
             val body = JSONObject()
             body.put("model", model)
             val messages = JSONArray()
-            messages.put(JSONObject(mapOf("role" to "system", "content" to systemPrompt)))
+            messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
             messages.put(JSONObject(mapOf("role" to "user", "content" to userPrompt)))
             body.put("messages", messages)
             body.put("temperature", temperature)
@@ -48,7 +50,7 @@ class NvidiaAiClient @Inject constructor(
                 .addHeader("Authorization", "Bearer $apiKey")
                 .addHeader("Content-Type", "application/json")
                 .addHeader("Accept", "application/json")
-                .post(RequestBody.create(body.toString(), MediaType.get("application/json")))
+                .post(RequestBody.create(body.toString(), MediaType.parse("application/json")))
                 .build()
 
             val response: Response = client.newCall(request).execute()

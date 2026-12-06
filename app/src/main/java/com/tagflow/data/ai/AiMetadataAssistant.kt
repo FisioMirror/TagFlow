@@ -1,5 +1,7 @@
 package com.tagflow.data.ai
 
+import javax.inject.Inject
+
 import com.tagflow.domain.model.OnlineMetadata
 import com.tagflow.domain.model.Track
 import org.json.JSONException
@@ -119,12 +121,10 @@ class AiMetadataAssistant @Inject constructor(
         }
     }
 
-    private companion object {
-        const val SYSTEM_PROMPT = """
+    private val SYSTEM_PROMPT = """
         Eres un asistente experto en metadatos de música. Tu tarea es devolver ÚNICAMENTE un objeto JSON
         con los campos title, artist, album, albumArtist, year (número entero o null) y genre (string o null).
         No agregues explicaciones, ni markdown, ni texto fuera del JSON. Usa null cuando no estés seguro.
         No inventes datos que no puedas deducir de la canción dada.
         """.trimIndent()
-    }
 }

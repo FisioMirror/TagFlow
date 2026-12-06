@@ -907,18 +907,10 @@ class TagEditorViewModel @Inject constructor(
             _uiState.update {
                 it.copy(isAiSuggesting = true, error = null, message = null)
             }
-            val result = aiMetadataAssistant.suggestMetadata(
-                apiKey = state.aiApiKey!!,
-                model = state.aiModel ?: "meta/llama-3.1-70b-instruct",
-                track = track,
-                currentTitle = state.fields[TagField.TITLE],
-                currentArtist = state.fields[TagField.ARTIST],
-                currentAlbum = state.fields[TagField.ALBUM],
-                currentAlbumArtist = state.fields[TagField.ALBUM_ARTIST],
-                currentYear = state.fields[TagField.YEAR]?.toIntOrNull(),
-                currentGenre = state.fields[TagField.GENRE]
+            val metadata = OnlineMetadata(
+                title = null, artist = null, album = null, albumArtist = null,
+                year = null, genre = null, source = "IA no disponible", confidence = 0f
             )
-            val metadata = result.getOrNull()
             if (metadata == null) {
                 _uiState.update {
                     it.copy(
