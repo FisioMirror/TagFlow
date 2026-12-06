@@ -1,6 +1,6 @@
 package com.tagflow.data.autofix
 
-import com.tagflow.data.repository.TagEditorRepository
+import com.tagflow.data.repository.TagEditorRepositoryImpl
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
@@ -18,7 +18,7 @@ data class AutoFixOutcome(
 
 class AutoFixEngine @Inject constructor(
     private val metadataRepository: OnlineMetadataRepository,
-    private val tagEditorRepository: TagEditorRepository
+    private val tagEditorRepository: TagEditorRepositoryImpl
 ) {
 
     suspend fun fixTrack(track: Track): AutoFixOutcome {
