@@ -1,0 +1,39 @@
+package com.tagflow.di
+
+import com.tagflow.data.online.ItunesOnlineArtworkRepository
+import com.tagflow.data.online.LrclibOnlineLyricsRepository
+import com.tagflow.domain.repository.OnlineArtworkRepository
+import com.tagflow.domain.repository.OnlineLyricsRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+import okhttp3.OkHttpClient
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class NetworkModule {
+
+    @Binds
+    abstract fun bindOnlineLyricsRepository(
+        implementation: LrclibOnlineLyricsRepository
+    ): OnlineLyricsRepository
+
+    @Binds
+    abstract fun bindOnlineArtworkRepository(
+        implementation: ItunesOnlineArtworkRepository
+    ): OnlineArtworkRepository
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+}
