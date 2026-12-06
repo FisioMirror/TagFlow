@@ -51,6 +51,18 @@ class MediaStoreWritePermissionImpl(
         }
     }
 
+    override fun requestBatch(uris: List<Uri>): Result<IntentSender?> {
+        if (uris.isEmpty()) return success(null)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return success(null)
+        return try {
+            success(MediaStore.createWriteRequest(contentResolver, uris).intentSender)
+        } catch (e: SecurityException) {
+            success(null)
+        } catch (e: Exception) {
+            failure(e)
+        }
+    }
+
     private fun hasWriteExternalStoragePermission(): Boolean {
         if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return true
         return context.checkCallingOrSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==

@@ -1,9 +1,12 @@
 package com.tagflow.ui.library
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +26,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -40,6 +45,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tagflow.core.permissions.AudioPermissions
+import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.Track
 import com.tagflow.ui.components.TrackDetailsSheet
 import com.tagflow.ui.components.TrackRow
@@ -70,17 +78,80 @@ import com.tagflow.ui.util.formatNumber
 @Composable
 fun LibraryScreen(
     onEditTrack: (Track) -> Unit = {},
-    viewModel: LibraryViewModel = hiltViewModel()
+    viewModel: LibraryViewModel = hiltViewModel(),
+    batchViewModel: BatchEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val batchState by batchViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var hasPermission by remember {
         mutableStateOf(AudioPermissions.isGranted(context))
     }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBatchDialog by remember { mutableStateOf(false) }
+    var batchFields by remember { mutableStateOf<Map<TagField, String>>(emptyMap()) }
+    var pendingLegacyBatch by remember {
+        mutableStateOf<Pair<List<Track>, Map<TagField, String>>?>(null)
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasPermission = granted
+    }
+    val batchPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            batchViewModel.retryAfterPermission()
+        } else {
+            batchViewModel.onPermissionDenied()
+        }
+    }
+    val legacyWriteLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val pending = pendingLegacyBatch
+        pendingLegacyBatch = null
+        if (granted && pending != null) {
+            batchViewModel.apply(pending.first, pending.second)
+        } else {
+            batchViewModel.onPermissionDenied()
+        }
+    }
+
+    LaunchedEffect(batchState.pendingIntentSender) {
+        val sender = batchState.pendingIntentSender
+        if (sender != null) {
+            batchPermissionLauncher.launch(
+                IntentSenderRequest.Builder(sender).build()
+            )
+            batchViewModel.consumePermissionRequest()
+        }
+    }
+    LaunchedEffect(batchState.message) {
+        batchState.message?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            batchViewModel.consumeMessage()
+        }
+    }
+    LaunchedEffect(batchState.error) {
+        batchState.error?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            batchViewModel.dismissError()
+        }
+    }
+    LaunchedEffect(batchState.completed) {
+        if (batchState.completed) {
+            selectionMode = false
+            selectedUris = emptySet()
+            batchFields = emptyMap()
+            showBatchDialog = false
+            batchViewModel.consumeCompleted()
+            viewModel.scan()
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -88,34 +159,103 @@ fun LibraryScreen(
         if (hasPermission) viewModel.scan()
     }
 
+    LaunchedEffect(state.tracks) {
+        val available = state.tracks.map { it.uri }.toSet()
+        selectedUris = selectedUris.intersect(available)
+    }
+
+    val onApplyBatch: () -> Unit = {
+        val tracks = state.tracks.filter { it.uri in selectedUris }
+        if (tracks.isNotEmpty()) {
+            if (
+                Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                !AudioPermissions.isWriteGranted(context)
+            ) {
+                pendingLegacyBatch = tracks to batchFields
+                legacyWriteLauncher.launch(AudioPermissions.writePermission)
+            } else {
+                batchViewModel.apply(tracks, batchFields)
+            }
+        }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("TagFlow", style = MaterialTheme.typography.titleLarge)
+                    if (selectionMode) {
                         Text(
-                            text = when {
-                                !hasPermission -> "Permiso de audio pendiente"
-                                state.isLoading -> "Escaneando biblioteca…"
-                                else -> "${formatNumber(state.tracks.size)} pistas · " +
-                                    formatBytes(state.totalSizeBytes)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "${selectedUris.size} seleccionadas",
+                            style = MaterialTheme.typography.titleLarge
                         )
+                    } else {
+                        Column {
+                            Text("TagFlow", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = when {
+                                    !hasPermission -> "Permiso de audio pendiente"
+                                    state.isLoading -> "Escaneando biblioteca…"
+                                    else -> "${formatNumber(state.tracks.size)} pistas · " +
+                                        formatBytes(state.totalSizeBytes)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = viewModel::scan,
-                        enabled = hasPermission && !state.isLoading
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = "Escanear de nuevo"
-                        )
+                    if (selectionMode) {
+                        IconButton(
+                            onClick = {
+                                val visible = state.visibleTracks.map { it.uri }.toSet()
+                                selectedUris = if (
+                                    visible.isNotEmpty() && selectedUris.containsAll(visible)
+                                ) {
+                                    emptySet()
+                                } else {
+                                    visible
+                                }
+                            },
+                            enabled = state.visibleTracks.isNotEmpty()
+                        ) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "Seleccionar todo lo visible"
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                selectionMode = false
+                                selectedUris = emptySet()
+                            }
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Salir de selección"
+                            )
+                        }
+                    } else {
+                        IconButton(
+                            onClick = { selectionMode = true },
+                            enabled = hasPermission && state.tracks.isNotEmpty()
+                        ) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "Seleccionar pistas"
+                            )
+                        }
+                        IconButton(
+                            onClick = viewModel::scan,
+                            enabled = hasPermission && !state.isLoading
+                        ) {
+                            Icon(
+                                Icons.Default.Refresh,
+                                contentDescription = "Escanear de nuevo"
+                            )
+                        }
                     }
                 }
             )
@@ -141,6 +281,24 @@ fun LibraryScreen(
                 onFilterChange = viewModel::onFilterChange,
                 onTrackClick = viewModel::openDetails,
                 onDismissError = viewModel::dismissError,
+                selectionMode = selectionMode,
+                selectedUris = selectedUris,
+                onToggleSelection = { track ->
+                    selectedUris = if (track.uri in selectedUris) {
+                        selectedUris - track.uri
+                    } else {
+                        selectedUris + track.uri
+                    }
+                },
+                onEnterSelection = { track ->
+                    selectionMode = true
+                    selectedUris = selectedUris + track.uri
+                },
+                onCancelSelection = {
+                    selectionMode = false
+                    selectedUris = emptySet()
+                },
+                onEditBatch = { showBatchDialog = true },
                 modifier = Modifier.padding(padding)
             )
         }
@@ -157,6 +315,21 @@ fun LibraryScreen(
             }
         )
     }
+
+    if (showBatchDialog) {
+        BatchEditDialog(
+            count = selectedUris.size,
+            fields = batchFields,
+            onFieldChange = { field, value ->
+                batchFields = batchFields + (field to value)
+            },
+            isApplying = batchState.isApplying,
+            processed = batchState.processed,
+            total = batchState.total,
+            onDismiss = { showBatchDialog = false },
+            onApply = onApplyBatch
+        )
+    }
 }
 
 @Composable
@@ -167,15 +340,22 @@ private fun LibraryContent(
     onFilterChange: (LibraryFilter) -> Unit,
     onTrackClick: (Track) -> Unit,
     onDismissError: () -> Unit,
+    selectionMode: Boolean,
+    selectedUris: Set<String>,
+    onToggleSelection: (Track) -> Unit,
+    onEnterSelection: (Track) -> Unit,
+    onCancelSelection: () -> Unit,
+    onEditBatch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (state.isLoading && state.tracks.isEmpty()) {
         LoadingState(state = state, modifier = modifier)
         return
     }
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = if (selectionMode) 88.dp else 24.dp)
     ) {
         state.error?.let { message ->
             item(key = "error") {
@@ -234,11 +414,68 @@ private fun LibraryContent(
             }
         } else {
             items(visibleTracks, key = { it.uri }) { track ->
-                TrackRow(track = track, onClick = { onTrackClick(track) })
+                TrackRow(
+                    track = track,
+                    selected = track.uri in selectedUris,
+                    selectionMode = selectionMode,
+                    onClick = {
+                        if (selectionMode) {
+                            onToggleSelection(track)
+                        } else {
+                            onTrackClick(track)
+                        }
+                    },
+                    onLongClick = if (selectionMode) {
+                        null
+                    } else {
+                        { onEnterSelection(track) }
+                    }
+                )
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 84.dp, end = 16.dp),
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
+            }
+        }
+    }
+    if (selectionMode) {
+        BatchActionBar(
+            count = selectedUris.size,
+            onCancel = onCancelSelection,
+            onEdit = onEditBatch,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+    }
+}
+
+@Composable
+private fun BatchActionBar(
+    count: Int,
+    onCancel: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (count == 1) "1 pista seleccionada" else "$count pistas seleccionadas",
+                style = MaterialTheme.typography.titleSmall
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onCancel) {
+                Text("Cancelar")
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = onEdit, enabled = count > 0) {
+                Text("Editar")
             }
         }
     }
