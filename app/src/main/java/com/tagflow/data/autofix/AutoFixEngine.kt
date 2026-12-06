@@ -1,6 +1,6 @@
 package com.tagflow.data.autofix
 
-import com.tagflow.domain.repository.TagEditorRepository
+import com.tagflow.data.repository.TagEditorRepository
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
@@ -33,19 +33,19 @@ class AutoFixEngine @Inject constructor(
         if (metadata != null) {
             source = metadata.source
             if (track.title.isNullOrBlank() && metadata.title.isNotBlank()) {
-                setFields[TagField.TITLE] = metadata.title
+                setFields[TagField.TITLE] = metadata.title.orEmpty()
                 applied += "título"
             }
             if (track.artist.isNullOrBlank() && metadata.artist.isNotBlank()) {
-                setFields[TagField.ARTIST] = metadata.artist
+                setFields[TagField.ARTIST] = metadata.artist.orEmpty()
                 applied += "artista"
             }
             if (track.album.isNullOrBlank() && metadata.album.isNotBlank()) {
-                setFields[TagField.ALBUM] = metadata.album
+                setFields[TagField.ALBUM] = metadata.album.orEmpty()
                 applied += "álbum"
             }
             if (track.albumArtist.isNullOrBlank() && metadata.albumArtist.isNotBlank()) {
-                setFields[TagField.ALBUM_ARTIST] = metadata.albumArtist
+                setFields[TagField.ALBUM_ARTIST] = metadata.albumArtist.orEmpty()
                 applied += "artista álbum"
             }
             if (track.year == null && metadata.year != null) {
@@ -53,7 +53,7 @@ class AutoFixEngine @Inject constructor(
                 applied += "año"
             }
             if (track.genre.isNullOrBlank() && metadata.genre.isNotBlank()) {
-                setFields[TagField.GENRE] = metadata.genre
+                setFields[TagField.GENRE] = metadata.genre.orEmpty()
                 applied += "género"
             }
             if (track.trackNumber == null && metadata.trackNumber != null) {
