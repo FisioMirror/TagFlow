@@ -7,6 +7,8 @@ import com.tagflow.data.local.CachedTrackDao
 import com.tagflow.data.local.ChangeHistoryDao
 import com.tagflow.data.local.LyricsCacheDao
 import com.tagflow.data.local.TagFlowDatabase
+import com.tagflow.data.repository.TagEditorRepositoryImpl
+import com.tagflow.domain.repository.TagEditorRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -40,4 +42,8 @@ object DatabaseModule {
     @Provides
     fun provideCachedTrackDao(database: TagFlowDatabase): CachedTrackDao =
         database.cachedTrackDao()
+
+    @Binds
+    @Singleton
+    fun bindTagEditorRepository(impl: TagEditorRepositoryImpl): TagEditorRepository
 }
