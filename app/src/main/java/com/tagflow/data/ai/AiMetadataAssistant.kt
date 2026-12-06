@@ -1,0 +1,130 @@
+package com.tagflow.data.ai
+
+import com.tagflow.domain.model.OnlineMetadata
+import com.tagflow.domain.model.Track
+import org.json.JSONException
+import org.json.JSONObject
+
+class AiMetadataAssistant @Inject constructor(
+    private val client: NvidiaAiClient
+) {
+
+    suspend fun suggestMetadata(
+        apiKey: String,
+        model: String,
+        track: Track,
+        currentTitle: String?,
+        currentArtist: String?,
+        currentAlbum: String?,
+        currentAlbumArtist: String?,
+        currentYear: Int?,
+        currentGenre: String?
+    ): Result<OnlineMetadata> {
+        if (apiKey.isBlank()) {
+            return Result.failure(
+                AiException("No hay API key de NVIDIA configurada en Ajustes.")
+            )
+        }
+
+        val prompt = buildPrompt(
+            track, currentTitle, currentArtist, currentAlbum, currentAlbumArtist,
+            currentYear, currentGenre
+        )
+
+        val chatResult = client.chat(
+            apiKey = apiKey,
+            model = model,
+            systemPrompt = SYSTEM_PROMPT,
+            userPrompt = prompt
+        )
+
+        val content = chatResult.getOrNull() ?: return Result.failure(
+            AiException("NVIDIA AI no devolvió contenido.")
+        )
+
+        val metadata = parseMetadata(content ?: "")
+        return Result.success(metadata)
+    }
+
+    private fun buildPrompt(
+        track: Track,
+        currentTitle: String?,
+        currentArtist: String?,
+        currentAlbum: String?,
+        currentAlbumArtist: String?,
+        currentYear: Int?,
+        currentGenre: String?
+    ): String {
+        val sb = StringBuilder()
+        sb.append("Eres un asistente que corrige metadatos de canciones. Responde ÚNICAMENTE con un objeto JSON válido, sin texto antes ni después.\n")
+        sb.append("Campos: title, artist, album, albumArtist, year (número o null), genre (string o null).\n")
+        sb.append("Usa null si no estás seguro de un campo. No inventes datos.\n\n")
+        sb.append("Canción actual en el dispositivo:\n")
+        sb.append("- Título actual: ${currentTitle.orEmpty()}\n")
+        sb.append("- Artista actual: ${currentArtist.orEmpty()}\n")
+        sb.append("- Álbum actual: ${currentAlbum.orEmpty()}\n")
+        sb.append("- Artista del álbum actual: ${currentAlbumArtist.orEmpty()}\n")
+        sb.append("- Año actual: ${currentYear ?: "null"}\n")
+        sb.append("- Género actual: ${currentGenre.orEmpty()}\n")
+        sb.append("- Nombre de archivo: ${track.displayName}\n")
+        sb.append("- Duración (ms): ${track.durationMs}\n")
+        sb.append("\nDevuelve solo el JSON con los metadatos corregidos.")
+        return sb.toString()
+    }
+
+    internal fun parseMetadata(content: String): OnlineMetadata {
+        val json = extractJsonObject(content)
+        return OnlineMetadata(
+            title = safeString(json, "title"),
+            artist = safeString(json, "artist"),
+            album = safeString(json, "album"),
+            albumArtist = safeString(json, "albumArtist"),
+            year = safeInt(json, "year"),
+            genre = safeString(json, "genre"),
+            source = "NVIDIA AI",
+            confidence = 0.5f
+        )
+    }
+
+    internal fun extractJsonObject(content: String): JSONObject {
+        val trimmed = content.trim()
+        val start = trimmed.indexOf('{')
+        val end = trimmed.lastIndexOf('}')
+        if (start == -1 || end == -1 || end <= start) {
+            throw AiException("NVIDIA AI no devolvió un JSON válido: $content")
+        }
+        val jsonText = trimmed.substring(start, end + 1)
+        return try {
+            JSONObject(jsonText)
+        } catch (e: JSONException) {
+            throw AiException("NVIDIA AI devolvió JSON inválido: $content", e)
+        }
+    }
+
+    internal fun safeString(json: JSONObject, key: String): String? {
+        return try {
+            val v = json.optString(key)
+            if (v.isNullOrBlank()) null else v
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    internal fun safeInt(json: JSONObject, key: String): Int? {
+        return try {
+            val v = json.optString(key)
+            if (v.isNullOrBlank()) null else v.toIntOrNull()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private companion object {
+        const val SYSTEM_PROMPT = """
+        Eres un asistente experto en metadatos de música. Tu tarea es devolver ÚNICAMENTE un objeto JSON
+        con los campos title, artist, album, albumArtist, year (número entero o null) y genre (string o null).
+        No agregues explicaciones, ni markdown, ni texto fuera del JSON. Usa null cuando no estés seguro.
+        No inventes datos que no puedas deducir de la canción dada.
+        """.trimIndent()
+    }
+}

@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val isLoading: Boolean = true,
     val folder: StorageFolder? = null,
+    val aiEnabled: Boolean = false,
+    val aiApiKey: String? = null,
+    val aiModel: String? = null,
     val message: String? = null,
     val isError: Boolean = false
 )
@@ -34,6 +37,15 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             settingsRepository.safTreeUri.collectLatest {
                 refreshFolder()
+            }
+            settingsRepository.aiEnabled.collectLatest { enabled ->
+                _uiState.update { it.copy(aiEnabled = enabled) }
+            }
+            settingsRepository.aiApiKey.collectLatest { key ->
+                _uiState.update { it.copy(aiApiKey = key) }
+            }
+            settingsRepository.aiModel.collectLatest { model ->
+                _uiState.update { it.copy(aiModel = model) }
             }
         }
     }
@@ -78,6 +90,48 @@ class SettingsViewModel @Inject constructor(
                             message = error.message ?: "No se pudo quitar el acceso.",
                             isError = true
                         )
+                    }
+                }
+        }
+    }
+
+    fun setAiEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { settingsRepository.setAiEnabled(enabled) }
+                .onSuccess {
+                    _uiState.update { it.copy(aiEnabled = enabled, message = null) }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(message = error.message ?: "No se pudo cambiar la IA.", isError = true)
+                    }
+                }
+        }
+    }
+
+    fun setAiApiKey(apiKey: String?) {
+        viewModelScope.launch {
+            runCatching { settingsRepository.setAiApiKey(apiKey) }
+                .onSuccess {
+                    _uiState.update { it.copy(aiApiKey = apiKey, message = null) }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(message = error.message ?: "No se pudo guardar la key.", isError = true)
+                    }
+                }
+        }
+    }
+
+    fun setAiModel(model: String?) {
+        viewModelScope.launch {
+            runCatching { settingsRepository.setAiModel(model) }
+                .onSuccess {
+                    _uiState.update { it.copy(aiModel = model, message = null) }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(message = error.message ?: "No se pudo guardar el modelo.", isError = true)
                     }
                 }
         }

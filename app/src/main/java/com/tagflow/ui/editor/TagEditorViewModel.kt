@@ -26,11 +26,12 @@ import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.model.TrackTags
 import com.tagflow.domain.repository.LibraryRepository
-import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
+import com.tagflow.domain.repository.SettingsRepository
 import com.tagflow.domain.repository.TagEditorRepository
+import com.tagflow.data.ai.AiMetadataAssistant
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
@@ -67,9 +68,12 @@ data class TagEditorUiState(
     val isOnlineLyricsLoading: Boolean = false,
     val isOnlineArtworkLoading: Boolean = false,
     val isOnlineMetadataLoading: Boolean = false,
+    val isAiSuggesting: Boolean = false,
     val isSearchingArtworkCandidates: Boolean = false,
     val artworkCandidates: List<CoverCandidate> = emptyList(),
     val artworkThumbnails: Map<String, ImageBitmap> = emptyMap(),
+    val aiEnabled: Boolean = false,
+    val aiApiKey: String? = null,
     val error: String? = null,
     val message: String? = null,
     val pendingIntentSender: IntentSender? = null,
@@ -88,6 +92,8 @@ class TagEditorViewModel @Inject constructor(
     private val onlineLyricsRepository: OnlineLyricsRepository,
     private val onlineArtworkRepository: OnlineArtworkRepository,
     private val onlineMetadataRepository: OnlineMetadataRepository,
+    private val aiMetadataAssistant: AiMetadataAssistant,
+    private val settingsRepository: SettingsRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
     @ApplicationContext private val context: Context
@@ -117,6 +123,16 @@ class TagEditorViewModel @Inject constructor(
             }
         } else {
             loadTrack(id)
+        }
+        viewModelScope.launch {
+            settingsRepository.aiEnabled.collectLatest { enabled ->
+                _uiState.update { it.copy(aiEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.aiApiKey.collectLatest { key ->
+                _uiState.update { it.copy(aiApiKey = key) }
+            }
         }
     }
 
@@ -885,6 +901,49 @@ class TagEditorViewModel @Inject constructor(
     private companion object {
         const val MEDIA_STORE_ID_KEY = "mediaStoreId"
         const val MAX_COVER_BYTES = 8 * 1024 * 1024
+    }
+
+    fun suggestWithAi() {
+        val state = _uiState.value
+        val track = state.track
+        if (track == null || state.isAiSuggesting) return
+        if (!state.aiEnabled || state.aiApiKey.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(
+                    error = "La IA no está configurada. Activá la IA y agregá tu API key en Ajustes."
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(isAiSuggesting = true, error = null, message = null)
+            }
+            val result = aiMetadataAssistant.suggestMetadata(
+                apiKey = state.aiApiKey!!,
+                model = state.aiModel ?: "meta/llama-3.1-70b-instruct",
+                track = track,
+                currentTitle = state.fields[TagField.TITLE],
+                currentArtist = state.fields[TagField.ARTIST],
+                currentAlbum = state.fields[TagField.ALBUM],
+                currentAlbumArtist = state.fields[TagField.ALBUM_ARTIST],
+                currentYear = state.fields[TagField.YEAR]?.toIntOrNull(),
+                currentGenre = state.fields[TagField.GENRE]
+            )
+            val metadata = result.getOrNull()
+            if (metadata == null) {
+                _uiState.update {
+                    it.copy(
+                        isAiSuggesting = false,
+                        error = result.exceptionOrNull()?.messageOr(
+                            "La IA no pudo sugerir metadatos para esta pista."
+                        ) ?: "La IA no pudo sugerir metadatos para esta pista."
+                    )
+                }
+                return@launch
+            }
+            _uiState.update { current -> applyOnlineMetadata(current, metadata) }
+        }
     }
 }
 
