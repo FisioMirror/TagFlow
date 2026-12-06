@@ -3,6 +3,7 @@ package com.tagflow.data.preferences
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tagflow.domain.repository.SettingsRepository
@@ -43,7 +44,64 @@ class DataStoreSettingsRepository @Inject constructor(
         }
     }
 
+    override val aiEnabled: Flow<Boolean> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { preferences -> preferences[AI_ENABLED] ?: false }
+
+    override val aiApiKey: Flow<String?> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { preferences -> preferences[AI_API_KEY] }
+
+    override val aiModel: Flow<String?> = dataStore.data
+        .catch { error ->
+            if (error is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw error
+            }
+        }
+        .map { preferences -> preferences[AI_MODEL] }
+
+    override suspend fun setAiEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[AI_ENABLED] = enabled }
+    }
+
+    override suspend fun setAiApiKey(apiKey: String?) {
+        dataStore.edit { preferences ->
+            if (apiKey == null) {
+                preferences.remove(AI_API_KEY)
+            } else {
+                preferences[AI_API_KEY] = apiKey
+            }
+        }
+    }
+
+    override suspend fun setAiModel(model: String?) {
+        dataStore.edit { preferences ->
+            if (model == null) {
+                preferences.remove(AI_MODEL)
+            } else {
+                preferences[AI_MODEL] = model
+            }
+        }
+    }
+
     private companion object {
         val SAF_TREE_URI = stringPreferencesKey("saf_tree_uri")
+        val AI_ENABLED = booleanPreferencesKey("ai_enabled")
+        val AI_API_KEY = stringPreferencesKey("ai_api_key")
+        val AI_MODEL = stringPreferencesKey("ai_model")
     }
 }
