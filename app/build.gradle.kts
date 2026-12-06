@@ -105,6 +105,8 @@ dependencies {
 
     implementation(libs.jaudiotagger)
 
+    implementation(libs.androidx.work.runtime)
+
     testImplementation(libs.junit)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.mockito)

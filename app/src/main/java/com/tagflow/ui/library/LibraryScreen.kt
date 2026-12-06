@@ -79,10 +79,12 @@ import com.tagflow.ui.util.formatNumber
 fun LibraryScreen(
     onEditTrack: (Track) -> Unit = {},
     viewModel: LibraryViewModel = hiltViewModel(),
-    batchViewModel: BatchEditViewModel = hiltViewModel()
+    batchViewModel: BatchEditViewModel = hiltViewModel(),
+    autofixViewModel: AutoFixViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val batchState by batchViewModel.uiState.collectAsStateWithLifecycle()
+    val autofixState by autofixViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var hasPermission by remember {
         mutableStateOf(AudioPermissions.isGranted(context))
@@ -90,6 +92,7 @@ fun LibraryScreen(
     var selectionMode by remember { mutableStateOf(false) }
     var selectedUris by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchDialog by remember { mutableStateOf(false) }
+    var showAutofixDialog by remember { mutableStateOf(false) }
     var batchFields by remember { mutableStateOf<Map<TagField, String>>(emptyMap()) }
     var pendingLegacyBatch by remember {
         mutableStateOf<Pair<List<Track>, Map<TagField, String>>?>(null)
@@ -151,6 +154,11 @@ fun LibraryScreen(
             showBatchDialog = false
             batchViewModel.consumeCompleted()
             viewModel.scan()
+        }
+    }
+    LaunchedEffect(autofixState.message) {
+        autofixState.message?.let { message ->
+            snackbarHostState.showSnackbar(message)
         }
     }
 
@@ -256,6 +264,27 @@ fun LibraryScreen(
                                 contentDescription = "Escanear de nuevo"
                             )
                         }
+                        if (hasPermission && !autofixState.isRunning) {
+                            IconButton(
+                                onClick = {
+                                    val targets = if (selectedUris.isNotEmpty()) {
+                                        state.tracks.filter { it.uri in selectedUris }
+                                    } else {
+                                        state.tracks
+                                    }
+                                    if (targets.isNotEmpty()) {
+                                        autofixViewModel.start(targets)
+                                        showAutofixDialog = true
+                                    }
+                                },
+                                enabled = state.tracks.isNotEmpty()
+                            ) {
+                                Icon(
+                                    Icons.Default.Autorenew,
+                                    contentDescription = "AutoFix"
+                                )
+                            }
+                        }
                     }
                 }
             )
@@ -328,6 +357,14 @@ fun LibraryScreen(
             total = batchState.total,
             onDismiss = { showBatchDialog = false },
             onApply = onApplyBatch
+        )
+    }
+
+    if (showAutofixDialog) {
+        AutoFixDialog(
+            state = autofixState,
+            onDismiss = { showAutofixDialog = false },
+            onCancel = { autofixViewModel.cancel(); showAutofixDialog = false }
         )
     }
 }
@@ -690,4 +727,54 @@ private fun ErrorBanner(
             }
         }
     }
+}
+
+@Composable
+private fun AutoFixDialog(
+    state: AutoFixUiState,
+    onDismiss: () -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Cerrar") }
+        },
+        dismissButton = {
+            if (state.isRunning) {
+                TextButton(onClick = onCancel) { Text("Cancelar") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Cerrar") }
+            }
+        },
+        title = { Text("AutoFix") },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = state.message ?: "",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                if (state.isRunning) {
+                    LinearProgressIndicator(
+                        progress = {
+                            if (state.total > 0) state.processed.toFloat() / state.total else 0f
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    Text(
+                        text = "${state.processed} / ${state.total}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (state.error != null) {
+                    Text(
+                        text = state.error!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+            }
+        }
+    )
 }
