@@ -4,16 +4,15 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AutoFixDao {
 
     @Query("SELECT * FROM autofix_items ORDER BY createdAt ASC")
-    fun getAll(): Flow<List<AutoFixItemEntity>>
+    suspend fun getAll(): List<AutoFixItemEntity>
 
     @Query("SELECT * FROM autofix_items WHERE mediaStoreId = :id")
-    fun getById(id: Long): Flow<AutoFixItemEntity?>
+    suspend fun getById(id: Long): AutoFixItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun upsert(item: AutoFixItemEntity)
