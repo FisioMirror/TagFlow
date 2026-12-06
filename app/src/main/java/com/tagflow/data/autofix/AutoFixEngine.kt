@@ -1,6 +1,6 @@
 package com.tagflow.data.autofix
 
-import com.tagflow.data.repository.TagEditorRepository
+import com.tagflow.domain.repository.TagEditorRepository
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
