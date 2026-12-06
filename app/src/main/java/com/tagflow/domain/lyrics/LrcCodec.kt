@@ -52,7 +52,9 @@ object LrcCodec {
         }
 
         val offset = metadata["offset"]?.toLongOrNull() ?: 0L
-        val lines = parsed.map { (time, text) ->
+        val lines = parsed
+            .dropWhile { (time, text) -> time == null && text.isBlank() }
+            .map { (time, text) ->
             LyricsLine(
                 timeMs = time?.let { (it + offset).coerceAtLeast(0L) },
                 text = text

@@ -139,7 +139,7 @@ class TagPatchFactoryTest {
     }
 
     @Test
-    fun restoresCoverWhenRemoved() {
+    fun restoresCoverThatWasRemoved() {
         val original = CoverArt(byteArrayOf(1, 2, 3), "image/jpeg")
 
         val patch = TagPatchFactory.restore(
@@ -147,7 +147,7 @@ class TagPatchFactoryTest {
             after = snapshot(cover = null)
         )
 
-        assertEquals(CoverMutation.Remove, patch.cover)
+        assertEquals(CoverMutation.Replace(original), patch.cover)
     }
 
     @Test
@@ -195,13 +195,13 @@ class TagPatchFactoryTest {
     }
 
     @Test
-    fun restoresEmbeddedLyricsWhenRemoved() {
+    fun restoresEmbeddedLyricsThatWereRemoved() {
         val patch = TagPatchFactory.restore(
             before = snapshot(lyrics = "Letra original"),
             after = snapshot(lyrics = null)
         )
 
-        assertEquals(LyricsMutation.Remove, patch.lyrics)
+        assertEquals(LyricsMutation.Replace("Letra original"), patch.lyrics)
     }
 
     @Test
@@ -265,16 +265,16 @@ class TagPatchFactoryTest {
     }
 
     @Test
-    fun clearsNumericFieldsWhenNullInBefore() {
+    fun restoresNumericFieldsThatWereCleared() {
         val before = snapshot(tags = TrackTags(year = 2000, trackNumber = 5))
         val after = snapshot(tags = TrackTags(year = null, trackNumber = null))
 
         val patch = TagPatchFactory.restore(before, after)
 
-        assertTrue(patch.clearFields.contains(TagField.YEAR))
-        assertTrue(patch.clearFields.contains(TagField.TRACK_NUMBER))
-        assertFalse(patch.setFields.containsKey(TagField.YEAR))
-        assertFalse(patch.setFields.containsKey(TagField.TRACK_NUMBER))
+        assertEquals("2000", patch.setFields[TagField.YEAR])
+        assertEquals("5", patch.setFields[TagField.TRACK_NUMBER])
+        assertFalse(patch.clearFields.contains(TagField.YEAR))
+        assertFalse(patch.clearFields.contains(TagField.TRACK_NUMBER))
     }
 
     @Test
@@ -311,16 +311,16 @@ class TagPatchFactoryTest {
     }
 
     @Test
-    fun clearsTextFieldsWhenEmptyInBefore() {
+    fun restoresTextFieldValuesThatWereCleared() {
         val before = snapshot(tags = TrackTags(title = "Original", artist = "Artista"))
         val after = snapshot(tags = TrackTags(title = "", artist = "   "))
 
         val patch = TagPatchFactory.restore(before, after)
 
-        assertTrue(patch.clearFields.contains(TagField.TITLE))
-        assertTrue(patch.clearFields.contains(TagField.ARTIST))
-        assertFalse(patch.setFields.containsKey(TagField.TITLE))
-        assertFalse(patch.setFields.containsKey(TagField.ARTIST))
+        assertEquals("Original", patch.setFields[TagField.TITLE])
+        assertEquals("Artista", patch.setFields[TagField.ARTIST])
+        assertFalse(patch.clearFields.contains(TagField.TITLE))
+        assertFalse(patch.clearFields.contains(TagField.ARTIST))
     }
 
     @Test
@@ -361,7 +361,7 @@ class TagPatchFactoryTest {
         val before = snapshot(
             tags = TrackTags(
                 title = "Antes",
-                artist = "Artista",
+                artist = null,
                 year = 2000,
                 trackNumber = 1,
                 trackTotal = 10,
