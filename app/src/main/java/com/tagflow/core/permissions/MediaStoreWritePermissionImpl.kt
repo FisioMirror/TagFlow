@@ -53,6 +53,8 @@ class MediaStoreWritePermissionImpl(
             e.userAction?.actionIntent?.intentSender?.let { sender ->
                 success(sender)
             } ?: success(null)
+        } catch (e: Exception) {
+            failure(e)
         }
     }
 
