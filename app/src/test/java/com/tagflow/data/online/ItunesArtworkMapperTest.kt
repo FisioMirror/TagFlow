@@ -31,7 +31,7 @@ class ItunesArtworkMapperTest {
     fun buildsSearchTermFromTitleAndArtist() {
         val track = onlineTestTrack(title = "Tema", artist = "Artista Real")
 
-        assertEquals("tema artista real", ItunesArtworkMapper.searchTerm(track))
+        assertEquals("tema Artista Real", ItunesArtworkMapper.searchTerm(track))
     }
 
     @Test
@@ -42,7 +42,7 @@ class ItunesArtworkMapperTest {
 
         assertEquals("itunes.apple.com", url.host)
         assertEquals("/search", url.encodedPath)
-        assertEquals("tema artista real", url.queryParameter("term"))
+        assertEquals("tema Artista Real", url.queryParameter("term"))
         assertEquals("song", url.queryParameter("entity"))
         assertEquals("25", url.queryParameter("limit"))
         assertEquals("US", url.queryParameter("country"))
