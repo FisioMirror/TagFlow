@@ -1,5 +1,6 @@
 package com.tagflow.data.lyrics
 
+import com.tagflow.domain.lyrics.LrcCodec
 import com.tagflow.domain.model.LyricsFormat
 import com.tagflow.domain.model.LyricsSource
 import java.util.Locale
@@ -22,14 +23,12 @@ class NormalizationTest {
     @Test
     fun normalizedMatch_removesAccents() {
         // Segunda prioridad: normalizada sin acentos/puntuación
-        val baseNormalized = "cancion_de_prueba"
-            .normalize(java.text.Normalizer.Form.NFC)
+        val baseNormalized = java.text.Normalizer.normalize("cancion_de_prueba", java.text.Normalizer.Form.NFC)
             .replace(Regex("[^a-z0-9]"), "")
             .takeWhile { it.isLetterOrDigit() }
 
         val fileName = "canción-de-prueba.lrc"
-        val fileNormalized = fileName.lowercase(Locale.ROOT)
-            .normalize(java.text.Normalizer.Form.NFC)
+        val fileNormalized = java.text.Normalizer.normalize(fileName.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFC)
             .replace(Regex("[^a-z0-9]"), "")
             .takeWhile { it.isLetterOrDigit() }
 
