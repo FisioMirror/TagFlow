@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONObject
 import javax.inject.Inject
@@ -21,7 +22,7 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
     private val deezerSearchUrl = "https://api.deezer.com/search"
     private val itunesLookupUrl = "https://itunes.apple.com/lookup"
 
-    private const val ITUNES_SCORE_THRESHOLD = 55
+    private val itunesScoreThreshold = 55
 
     override suspend fun search(track: Track): Result<OnlineMetadata?> {
         return try {
@@ -149,7 +150,7 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
             }
         }
 
-        return if (bestScore >= ITUNES_SCORE_THRESHOLD) best else null
+        return if (bestScore >= itunesScoreThreshold) best else null
     }
 
     private fun pickBestDeezerAlbum(data: JSONArray): JSONObject? {
@@ -191,12 +192,83 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
         val itemArtist = item.optJSONObject("artist")?.optString("name")?.lowercase(Locale.ROOT) ?: ""
         val itemAlbum = item.optJSONObject("album")?.optString("title")?.lowercase(Locale.ROOT) ?: ""
 
-        if (itemTitle == cleanAlbum.lowercase() || cleanAlbum.isBlank()) score += 50
-        else if (itemTitle.contains(cleanAlbum.lowercase()) || cleanAlbum.lowercase().contains(itemTitle)) score += 25
+        if (itemTitle == cleanTitle.lowercase() || cleanTitle.isBlank()) score += 50
+        else if (itemTitle.contains(cleanTitle.lowercase()) || cleanTitle.lowercase().contains(itemTitle)) score += 25
 
         if (itemArtist == cleanArtist.lowercase() || cleanArtist.isBlank()) score += 30
         else if (itemArtist.contains(cleanArtist.lowercase()) || cleanArtist.lowercase().contains(itemArtist)) score += 15
 
+        return score.coerceIn(0, 100)
+    }
+
+    private fun pickBestItunes(results: JSONArray, track: Track): JSONObject? {
+        val cleanTitle = TrackQueryCleaner.cleanTitle(track) ?: ""
+        val cleanArtist = TrackQueryCleaner.cleanArtist(track) ?: ""
+        val cleanAlbum = TrackQueryCleaner.cleanAlbum(track) ?: ""
+        var best: JSONObject? = null
+        var bestScore = -1
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val score = scoreItunes(item, cleanTitle, cleanArtist, cleanAlbum)
+            if (score > bestScore) {
+                bestScore = score
+                best = item
+            }
+        }
+        return if (bestScore >= itunesScoreThreshold) best else null
+    }
+
+    private fun parseDeezerResponse(json: String, track: Track): OnlineMetadata? {
+        val root = JSONObject(json)
+        val data = root.optJSONArray("data") ?: return null
+        if (data.length() == 0) return null
+        val best = pickBestDeezer(data, track) ?: return null
+        val artistObj = best.optJSONObject("artist")
+        val albumObj = best.optJSONObject("album")
+        val itemArtist = artistObj?.optString("name")?.takeIf { it.isNotBlank() }
+        val itemAlbum = albumObj?.optString("title")?.takeIf { it.isNotBlank() }
+        return OnlineMetadata(
+            title = best.optString("title").takeIf { it.isNotBlank() },
+            artist = itemArtist,
+            album = itemAlbum,
+            albumArtist = itemArtist,
+            year = null,
+            genre = null,
+            trackNumber = null,
+            trackTotal = null,
+            discNumber = null,
+            discTotal = null,
+            source = "Deezer",
+            confidence = scoreToConfidence(scoreDeezer(best, track))
+        )
+    }
+
+    private fun pickBestDeezer(data: JSONArray, track: Track): JSONObject? {
+        val cleanTitle = TrackQueryCleaner.cleanTitle(track) ?: ""
+        val cleanArtist = TrackQueryCleaner.cleanArtist(track) ?: ""
+        var best: JSONObject? = null
+        var bestScore = -1
+        for (i in 0 until data.length()) {
+            val item = data.optJSONObject(i) ?: continue
+            val score = scoreDeezer(item, cleanTitle, cleanArtist)
+            if (score > bestScore) {
+                bestScore = score
+                best = item
+            }
+        }
+        return if (bestScore >= itunesScoreThreshold) best else null
+    }
+
+    private fun scoreDeezer(item: JSONObject, cleanTitle: String, cleanArtist: String): Int {
+        var score = 0
+        val itemTitle = item.optString("title").lowercase(Locale.ROOT)
+        val itemArtist = item.optJSONObject("artist")?.optString("name")?.lowercase(Locale.ROOT) ?: ""
+        if (itemTitle == cleanTitle.lowercase()) score += 40
+        else if (itemTitle.contains(cleanTitle.lowercase()) || cleanTitle.lowercase().contains(itemTitle)) score += 20
+        if (cleanArtist.isNotBlank()) {
+            if (itemArtist == cleanArtist.lowercase()) score += 30
+            else if (itemArtist.contains(cleanArtist.lowercase()) || cleanArtist.lowercase().contains(itemArtist)) score += 15
+        }
         return score.coerceIn(0, 100)
     }
 

@@ -314,7 +314,7 @@ private fun EditorContent(
             onClearCandidates = onClearArtworkCandidates,
             onAISuggestion = { state.track?.let { onTriggerAIFallback(it) } },
             onApplyAICover = { onApplyAiSuggestion() },
-            onSearchAICover = { onDismissAiSuggestion() }
+            onDismissAICover = { onDismissAiSuggestion() }
         )
         FieldsSection(
             state = state,
@@ -355,7 +355,7 @@ private fun CoverSection(
     onClearCandidates: () -> Unit,
     onAISuggestion: () -> Unit = {},
     onApplyAICover: (OnlineMetadata) -> Unit = {},
-    onSearchAICover: () -> Unit = {}
+    onDismissAICover: () -> Unit = {}
 ) {
     val track = state.track ?: return
     EditorSection(title = "Portada") {
@@ -536,8 +536,8 @@ private fun CoverSection(
                     onClick = onAISuggestion,
                     enabled = !state.isAiLoading,
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.warning,
-                        contentColor = MaterialTheme.colorScheme.onWarning
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary
                     )
                 ) {
                     if (state.isAiLoading) {
@@ -567,7 +567,7 @@ private fun CoverSection(
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalAlignment = Alignment.CenterStart
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 text = "Sugerencia de IA para portada",
@@ -584,7 +584,7 @@ private fun CoverSection(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterStart) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "Artista:",
                                         style = MaterialTheme.typography.bodySmall
@@ -596,7 +596,7 @@ private fun CoverSection(
                                         maxLines = 1
                                     )
                                 }
-                                Row(verticalAlignment = Alignment.CenterStart) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "Álbum:",
                                         style = MaterialTheme.typography.bodySmall
@@ -608,7 +608,7 @@ private fun CoverSection(
                                         maxLines = 1
                                     )
                                 }
-                                Row(verticalAlignment = Alignment.CenterStart) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "Año:",
                                         style = MaterialTheme.typography.bodySmall
@@ -624,7 +624,7 @@ private fun CoverSection(
                             Spacer(Modifier.height(4.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterStart
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 androidx.compose.material3.OutlinedButton(
                                     onClick = { onApplyAICover(state.aiSuggestion!!) },
@@ -636,19 +636,9 @@ private fun CoverSection(
                                 ) {
                                     Text("Aplicar portada IA", style = MaterialTheme.typography.bodySmall)
                                 }
-                                androidx.compose.material3.OutlinedButton(
-                                    onClick = onSearchAICover,
-                                    enabled = state.aiSuggestion != null,
-                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondary,
-                                        contentColor = MaterialTheme.colorScheme.onSecondary
-                                    )
-                                ) {
-                                    Text("Buscar portada con estos datos", style = MaterialTheme.typography.bodySmall)
-                                }
                             }
                             androidx.compose.material3.OutlinedButton(
-                                onClick = { /* Descartar sugerencia */ },
+                                onClick = onDismissAICover,
                                 colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     contentColor = MaterialTheme.colorScheme.onSurface
@@ -707,7 +697,7 @@ private fun FieldsSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(verticalArrangement = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         androidx.compose.material3.OutlinedButton(
                             onClick = onApplyAiSuggestion,
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(

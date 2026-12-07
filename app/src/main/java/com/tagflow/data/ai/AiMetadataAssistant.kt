@@ -85,7 +85,7 @@ class AiMetadataAssistant @Inject constructor(
         sb.append("- Género actual: ${currentGenre.orEmpty()}\n")
         sb.append("- Nombre de archivo: ${track.displayName}\n")
         sb.append("- Duración (ms): ${track.durationMs}\n")
-        if (onlineSummary.isNotBlank()) {
+        if (!onlineSummary.isNullOrBlank()) {
             sb.append("- Candidatos online:\n")
             sb.append("$onlineSummary\n")
         }
@@ -113,7 +113,7 @@ class AiMetadataAssistant @Inject constructor(
 
     private fun confidenceFromJson(json: JSONObject): Float {
         val raw = json.optString("confidence", "").trim()
-        return raw.takeIf { it.isNotBlank() }.toFloatOrNull() ?: 0.5f
+        return raw.takeIf { it.isNotBlank() }?.toFloatOrNull() ?: 0.5f
     }
 
     internal fun extractJsonObject(content: String): JSONObject {

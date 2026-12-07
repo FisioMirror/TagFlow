@@ -46,6 +46,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -296,7 +297,7 @@ class TagEditorViewModel @Inject constructor(
                 triggerAIFallback(track)
                 return@launch
             }
-            val matchScore = metadata.confidence?.coerceIn(0f, 1f) * 100f
+            val matchScore = metadata.confidence.coerceIn(0f, 1f) * 100f
             if (matchScore < 55f && aiEnabled && !state.aiConsentGiven && !state.isAiLoading) {
                 triggerAIFallback(track)
             } else {

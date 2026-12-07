@@ -14,6 +14,7 @@ import com.tagflow.domain.model.TagPatch
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
+import com.tagflow.domain.repository.OnlineLyrics
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
 
@@ -90,7 +91,7 @@ class AutoFixEngine constructor(
         )
     }
 
-    private fun findLyrics(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): LyricsMutation? {
+    private suspend fun findLyrics(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): LyricsMutation? {
         val hasEmbedded = snapshot.embeddedLyrics?.plainText?.isNotBlank() == true
         val hasSidecar = snapshot.sidecar != null
 
@@ -121,7 +122,7 @@ class AutoFixEngine constructor(
         return null
     }
 
-    private fun findCover(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): CoverMutation? {
+    private suspend fun findCover(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): CoverMutation? {
         if (snapshot.cover != null) {
             return CoverMutation.Replace(snapshot.cover!!)
         }
@@ -136,7 +137,7 @@ class AutoFixEngine constructor(
         return null
     }
 
-    private fun findMetadata(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): Map<TagField, String> {
+    private suspend fun findMetadata(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): Map<TagField, String> {
         val metadataResult = onlineMetadataRepository.search(track)
         val metadata = metadataResult.getOrNull()
             ?: return emptyMap()

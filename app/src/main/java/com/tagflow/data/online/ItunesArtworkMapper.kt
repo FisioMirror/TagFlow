@@ -99,13 +99,16 @@ internal object ItunesArtworkMapper {
 
         val candidateTitle = candidate.trackName.orEmpty()
             .normalizeNFC()
+            .lowercase(Locale.ROOT)
             .takeIf { it.isNotBlank() } ?: ""
         val candidateArtist = candidate.artistName
             ?.normalizeNFC()
-            .takeIf { it.isNotBlank() } ?: ""
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotBlank() } ?: ""
         val candidateAlbum = candidate.collectionName
             ?.normalizeNFC()
-            .takeIf { it.isNotBlank() } ?: ""
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotBlank() } ?: ""
 
         val searchTitle = title.normalizeNFC().lowercase(Locale.ROOT)
         val searchArtist = artist?.normalizeNFC()?.lowercase(Locale.ROOT)
@@ -119,10 +122,10 @@ internal object ItunesArtworkMapper {
         }
 
         // Artista: exacto 30, overlap de tokens 15; penalizar tribute/cover si el título local no lo pide
-        if (searchArtist.isNotBlank()) {
+        if (!searchArtist.isNullOrBlank()) {
             if (candidateArtist == searchArtist) {
                 score += 30
-            } else if (tokenOverlap(candidateArtist, searchArtist) > 0) {
+            } else if (tokenOverlap(candidateArtist, searchArtist ?: "") > 0) {
                 score += 15
             }
             // Penalización si el artista del candidato parece tributo/cover y el título local no lo menciona
@@ -138,10 +141,10 @@ internal object ItunesArtworkMapper {
         }
 
         // Álbum: exacto 15, contains 8
-        if (searchAlbum.isNotBlank()) {
+        if (!searchAlbum.isNullOrBlank()) {
             if (candidateAlbum == searchAlbum) {
                 score += 15
-            } else if (candidateAlbum.contains(searchAlbum) || searchAlbum.contains(candidateAlbum)) {
+            } else if (candidateAlbum.contains(searchAlbum ?: "") || (searchAlbum ?: "").contains(candidateAlbum)) {
                 score += 8
             }
         }
