@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tagflow.core.permissions.WritePermissionPolicy
 import com.tagflow.core.permissions.MediaStoreWritePermission
+import com.tagflow.data.ai.AiMetadataAssistant
 import com.tagflow.data.artwork.ArtworkLoader
 import com.tagflow.data.tags.ImageMimeTypes
 import com.tagflow.domain.lyrics.LrcCodec
@@ -30,6 +31,7 @@ import com.tagflow.domain.repository.LyricsRepository
 import com.tagflow.domain.repository.OnlineArtworkRepository
 import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
+import com.tagflow.domain.repository.SettingsRepository
 import com.tagflow.domain.repository.TagEditorRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
