@@ -27,35 +27,47 @@ class NvidiaAiClient @Inject constructor(
 
     suspend fun chat(
         apiKey: String,
-        model: String,
+        model: String?,
         systemPrompt: String,
         userPrompt: String,
         temperature: Double = 0.2,
         maxTokens: Int = 512
     ): Result<ChatResponse> = withContext(Dispatchers.IO) {
+        val effectiveModel = model?.takeIf { it.isNotBlank() } ?: "meta/llama-3.1-70b-instruct"
+        val timeoutMs = when (effectiveModel) {
+            "meta/llama-3.1-70b-instruct", "meta/llama-3.1-8b-instruct" -> 60000L
+            else -> 45000L
+        }
+
+        val body = JSONObject().apply {
+            put("model", effectiveModel)
+            val messages = JSONArray().apply {
+                put(JSONObject().put("role", "system").put("content", systemPrompt))
+                put(JSONObject().put("role", "user").put("content", userPrompt))
+            }
+            put("messages", messages)
+            put("temperature", temperature)
+            put("max_tokens", maxTokens)
+        }
+
+        val request = Request.Builder()
+            .url(baseUrl)
+            .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("Content-Type", "application/json")
+            .addHeader("Accept", "application/json")
+            .post(body.toString().toRequestBody(jsonMediaType))
+            .build()
+
         try {
-            val body = JSONObject()
-            body.put("model", model)
-            val messages = JSONArray()
-            messages.put(JSONObject().put("role", "system").put("content", systemPrompt))
-            messages.put(JSONObject().put("role", "user").put("content", userPrompt))
-            body.put("messages", messages)
-            body.put("temperature", temperature)
-            body.put("max_tokens", maxTokens)
-
-            val request = Request.Builder()
-                .url(baseUrl)
-                .addHeader("Authorization", "Bearer $apiKey")
-                .addHeader("Content-Type", "application/json")
-                .addHeader("Accept", "application/json")
-                .post(body.toString().toRequestBody(jsonMediaType))
-                .build()
-
-            val response: Response = client.newCall(request).execute()
+            val response: Response = client.newCall(request).execute(timeoutMs)
             val responseBody = response.body?.string() ?: ""
             if (!response.isSuccessful) {
                 return@withContext Result.failure(
-                    AiException("NVIDIA API respondió HTTP ${response.code}: $responseBody")
+                    when (response.code) {
+                        in 400..409 -> AiException("NVIDIA API HTTP ${response.code}: $responseBody")
+                        429 -> AiException("Límite de NVIDIA excedido (429): $responseBody")
+                        else -> AiException("NVIDIA API HTTP ${response.code}: $responseBody")
+                    }
                 )
             }
             val root = JSONObject(responseBody)
@@ -74,5 +86,3 @@ class NvidiaAiClient @Inject constructor(
         }
     }
 }
-
-class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)

@@ -6,6 +6,9 @@ import com.tagflow.data.autofix.AutoFixEngine
 import com.tagflow.data.repository.TagEditorRepositoryImpl
 import com.tagflow.domain.model.Track
 import com.tagflow.domain.repository.LibraryRepository
+import com.tagflow.domain.repository.LyricsRepository
+import com.tagflow.domain.repository.OnlineArtworkRepository
+import com.tagflow.domain.repository.OnlineLyricsRepository
 import com.tagflow.domain.repository.OnlineMetadataRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -38,12 +41,21 @@ data class AutoFixItem(
 
 @HiltViewModel
 class AutoFixViewModel @Inject constructor(
-    private val onlineMetadataRepository: OnlineMetadataRepository,
     private val tagEditorRepository: TagEditorRepositoryImpl,
+    private val lyricsRepository: LyricsRepository,
+    private val onlineLyricsRepository: OnlineLyricsRepository,
+    private val onlineArtworkRepository: OnlineArtworkRepository,
+    private val onlineMetadataRepository: OnlineMetadataRepository,
     private val libraryRepository: LibraryRepository
 ) : ViewModel() {
 
-    private val engine = AutoFixEngine(onlineMetadataRepository, tagEditorRepository)
+    private val engine = AutoFixEngine(
+        tagEditorRepository,
+        lyricsRepository,
+        onlineLyricsRepository,
+        onlineArtworkRepository,
+        onlineMetadataRepository
+    )
 
     private val _uiState = MutableStateFlow(AutoFixUiState())
     val uiState = _uiState.asStateFlow()
