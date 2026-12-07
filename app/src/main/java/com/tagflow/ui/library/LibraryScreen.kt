@@ -46,6 +46,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -309,6 +312,7 @@ fun LibraryScreen(
                 onRefresh = viewModel::scan,
                 onQueryChange = viewModel::onQueryChange,
                 onFilterChange = viewModel::onFilterChange,
+                onLayoutChange = viewModel::onLayoutChange,
                 onTrackClick = viewModel::openDetails,
                 onDismissError = viewModel::dismissError,
                 selectionMode = selectionMode,
@@ -327,6 +331,22 @@ fun LibraryScreen(
                 onCancelSelection = {
                     selectionMode = false
                     selectedUris = emptySet()
+                },
+                onSelectAlbum = { album ->
+                    selectionMode = true
+                    selectedUris = album.tracks.map { it.uri }.toSet()
+                },
+                onToggleAlbumSelection = { album ->
+                    val albumUris = album.tracks.map { it.uri }.toSet()
+                    selectedUris = if (selectedUris.containsAll(albumUris)) {
+                        selectedUris - albumUris
+                    } else {
+                        selectedUris + albumUris
+                    }
+                },
+                onAutoFixAlbum = { album ->
+                    autofixViewModel.start(album.tracks)
+                    showAutofixDialog = true
                 },
                 onEditBatch = { showBatchDialog = true },
                 modifier = Modifier.padding(padding)
@@ -376,6 +396,7 @@ private fun LibraryContent(
     onRefresh: () -> Unit,
     onQueryChange: (String) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
+    onLayoutChange: (LibraryLayout) -> Unit,
     onTrackClick: (Track) -> Unit,
     onDismissError: () -> Unit,
     selectionMode: Boolean,
@@ -383,6 +404,9 @@ private fun LibraryContent(
     onToggleSelection: (Track) -> Unit,
     onEnterSelection: (Track) -> Unit,
     onCancelSelection: () -> Unit,
+    onSelectAlbum: (AlbumGroup) -> Unit,
+    onToggleAlbumSelection: (AlbumGroup) -> Unit,
+    onAutoFixAlbum: (AlbumGroup) -> Unit,
     onEditBatch: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -390,6 +414,7 @@ private fun LibraryContent(
         LoadingState(state = state, modifier = modifier)
         return
     }
+    var expandedAlbumKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -406,6 +431,25 @@ private fun LibraryContent(
         }
         item(key = "summary") {
             SummaryCard(state = state)
+        }
+        item(key = "layout") {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                LibraryLayout.entries.forEachIndexed { index, layout ->
+                    SegmentedButton(
+                        selected = state.layout == layout,
+                        onClick = { onLayoutChange(layout) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = LibraryLayout.entries.size
+                        ),
+                        label = { Text(layout.label) }
+                    )
+                }
+            }
         }
         item(key = "search") {
             OutlinedTextField(
@@ -448,6 +492,30 @@ private fun LibraryContent(
                 EmptyState(
                     hasTracks = state.tracks.isNotEmpty(),
                     onRefresh = onRefresh
+                )
+            }
+        } else if (state.layout == LibraryLayout.ALBUMS) {
+            val visibleAlbums = state.visibleAlbums
+            items(visibleAlbums, key = { "album:${it.key}" }) { album ->
+                AlbumSection(
+                    album = album,
+                    expanded = album.key in expandedAlbumKeys,
+                    selectionMode = selectionMode,
+                    selectedUris = selectedUris,
+                    onToggleExpanded = {
+                        expandedAlbumKeys = if (album.key in expandedAlbumKeys) {
+                            expandedAlbumKeys - album.key
+                        } else {
+                            expandedAlbumKeys + album.key
+                        }
+                    },
+                    onToggleAlbumSelection = { onToggleAlbumSelection(album) },
+                    onSelectAlbum = { onSelectAlbum(album) },
+                    onAutoFixAlbum = { onAutoFixAlbum(album) },
+                    onTrackClick = onTrackClick,
+                    onToggleTrackSelection = onToggleSelection,
+                    onEnterTrackSelection = onEnterSelection,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
         } else {
