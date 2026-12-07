@@ -4,6 +4,8 @@ import com.tagflow.domain.model.LyricsFormat
 import com.tagflow.domain.model.LyricsSource
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NormalizationTest {
