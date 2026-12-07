@@ -49,10 +49,12 @@ internal object ItunesArtworkMapper {
         for (index in 0 until results.length()) {
             val item = results.optJSONObject(index) ?: continue
             val artworkUrl = item.optString("artworkUrl100").takeIf { it.isNotBlank() } ?: continue
+            val collectionId = item.optString("collectionId").takeIf { it.isNotBlank() }
             candidates += ItunesCandidate(
                 trackName = item.optString("trackName").takeIf { it.isNotBlank() },
                 artistName = item.optString("artistName").takeIf { it.isNotBlank() },
                 collectionName = item.optString("collectionName").takeIf { it.isNotBlank() },
+                collectionId = collectionId,
                 artworkUrl100 = artworkUrl,
                 trackNumber = item.optInt("trackNumber", 0).takeIf { it > 0 },
                 releaseDate = item.optString("releaseDate").takeIf { it.isNotBlank() },
@@ -80,8 +82,8 @@ internal object ItunesArtworkMapper {
 
     fun rankCandidates(candidates: List<ItunesCandidate>, trackDurationMs: Long): List<ItunesCandidate> {
         return candidates
-            .map { it to score(it, "", "", null, trackDurationMs) }
-            .filter { it.second > 0 }
+            .map { it to score(candidate = it, title = "", artist = null, album = null, trackDurationMs = trackDurationMs) }
+            .filter { it.second >= 0 }
             .sortedByDescending { it.second }
             .map { it.first }
     }
@@ -95,37 +97,86 @@ internal object ItunesArtworkMapper {
     ): Int {
         var score = 0
 
-        val candidateTitle = candidate.trackName.orEmpty().lowercase(Locale.ROOT)
-        val candidateArtist = candidate.artistName.orEmpty().lowercase(Locale.ROOT)
-        val candidateAlbum = candidate.collectionName.orEmpty().lowercase(Locale.ROOT)
+        val candidateTitle = candidate.trackName.orEmpty()
+            .normalizeNFC()
+            .takeIf { it.isNotBlank() } ?: ""
+        val candidateArtist = candidate.artistName
+            ?.normalizeNFC()
+            .takeIf { it.isNotBlank() } ?: ""
+        val candidateAlbum = candidate.collectionName
+            ?.normalizeNFC()
+            .takeIf { it.isNotBlank() } ?: ""
 
-        val searchTitle = title.lowercase(Locale.ROOT)
+        val searchTitle = title.normalizeNFC().lowercase(Locale.ROOT)
+        val searchArtist = artist?.normalizeNFC()?.lowercase(Locale.ROOT)
+        val searchAlbum = album?.normalizeNFC()?.lowercase(Locale.ROOT)
 
-        if (candidateTitle == searchTitle) score += 40
-        else if (candidateTitle.contains(searchTitle) || searchTitle.contains(candidateTitle)) score += 20
-
-        if (artist != null) {
-            val searchArtist = artist.lowercase(Locale.ROOT)
-            if (candidateArtist == searchArtist) score += 30
-            else if (candidateArtist.contains(searchArtist) || searchArtist.contains(candidateArtist)) score += 15
+        // Título: exacto 40, overlap de tokens 20
+        if (candidateTitle == searchTitle) {
+            score += 40
+        } else if (tokenOverlap(candidateTitle, searchTitle) > 0) {
+            score += 20
         }
 
-        if (album != null) {
-            val searchAlbum = album.lowercase(Locale.ROOT)
-            if (candidateAlbum == searchAlbum) score += 20
-            else if (candidateAlbum.contains(searchAlbum) || searchAlbum.contains(candidateAlbum)) score += 10
+        // Artista: exacto 30, overlap de tokens 15; penalizar tribute/cover si el título local no lo pide
+        if (searchArtist.isNotBlank()) {
+            if (candidateArtist == searchArtist) {
+                score += 30
+            } else if (tokenOverlap(candidateArtist, searchArtist) > 0) {
+                score += 15
+            }
+            // Penalización si el artista del candidato parece tributo/cover y el título local no lo menciona
+            if (candidateAlbum.isNotBlank()) {
+                val albumLower = candidateAlbum.lowercase(Locale.ROOT)
+                if (albumLower.contains("tribute") || albumLower.contains("cover") || albumLower.contains("karaoke")) {
+                    val titleLower = searchTitle.lowercase(Locale.ROOT)
+                    if (titleLower !contains "tribute" && titleLower !contains "cover" && titleLower !contains "karaoke") {
+                        score -= 20
+                    }
+                }
+            }
         }
 
-        // La duración es la señal más fiable para distinguir versiones (Live, Acústico, Remix, radio edit).
+        // Álbum: exacto 15, contains 8
+        if (searchAlbum.isNotBlank()) {
+            if (candidateAlbum == searchAlbum) {
+                score += 15
+            } else if (candidateAlbum.contains(searchAlbum) || searchAlbum.contains(candidateAlbum)) {
+                score += 8
+            }
+        }
+
+        // Duración: si es 0, no puntuar
         val candidateDuration = candidate.trackTimeMillis ?: 0L
-        val diff = abs(candidateDuration - trackDurationMs)
-        score += when {
-            diff <= 2000 -> 30
-            diff <= 5000 -> 15
-            else -> 0
+        if (trackDurationMs > 0 && candidateDuration > 0) {
+            val diff = abs(candidateDuration - trackDurationMs)
+            score += when {
+                diff <= 2000 -> 10
+                diff <= 5000 -> 5
+                else -> 0
+            }
         }
 
-        return score
+        // Penalizar live/remix/cover/karaoke si el título local no los pide
+        val titleLower = searchTitle.lowercase(Locale.ROOT)
+        if (candidateAlbum.isNotBlank()) {
+            val albumLower = candidateAlbum.lowercase(Locale.ROOT)
+            if (albumLower.contains("live") || albumLower.contains("remix") || albumLower.contains("cover") || albumLower.contains("karaoke")) {
+                if (titleLower !contains "live" && titleLower !contains "remix" && titleLower !contains "cover" && titleLower !contains "karaoke") {
+                    score -= 15
+                }
+            }
+        }
+
+        // Asegurar rango 0-100
+        return score.coerceIn(0, 100)
+    }
+
+    private fun tokenOverlap(a: String, b: String): Int {
+        val tokensA = a.split(" ").filter { it.isNotBlank() }
+        val tokensB = b.split(" ").filter { it.isNotBlank() }
+        val common = tokensA.intersect(tokensB).size
+        return if (common > 0) common else 0
     }
 
     fun extractArtworkUrl(json: String): String? {
@@ -156,6 +207,7 @@ data class ItunesCandidate(
     val trackName: String?,
     val artistName: String?,
     val collectionName: String?,
+    val collectionId: String?,
     val artworkUrl100: String,
     val trackNumber: Int?,
     val releaseDate: String?,
