@@ -36,6 +36,7 @@ data class LibraryUiState(
     val tracks: List<Track> = emptyList(),
     val query: String = "",
     val filter: LibraryFilter = LibraryFilter.ALL,
+    val layout: LibraryLayout = LibraryLayout.TRACKS,
     val foldersProcessed: Int = 0,
     val foldersTotal: Int = 0,
     val error: String? = null,
@@ -56,6 +57,13 @@ data class LibraryUiState(
 
     val totalSizeBytes: Long
         get() = tracks.sumOf { it.sizeBytes }
+
+    val visibleAlbums: List<AlbumGroup>
+        get() = if (layout == LibraryLayout.ALBUMS) {
+            groupAlbums(visibleTracks)
+        } else {
+            emptyList()
+        }
 
     val withLyricsCount: Int
         get() = tracks.count { it.sidecar != null }
@@ -140,6 +148,10 @@ class LibraryViewModel @Inject constructor(
 
     fun onFilterChange(filter: LibraryFilter) {
         _uiState.update { it.copy(filter = filter) }
+    }
+
+    fun onLayoutChange(layout: LibraryLayout) {
+        _uiState.update { it.copy(layout = layout) }
     }
 
     fun openDetails(track: Track) {
