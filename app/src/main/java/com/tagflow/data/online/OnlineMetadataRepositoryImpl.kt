@@ -239,7 +239,7 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
             discNumber = null,
             discTotal = null,
             source = "Deezer",
-            confidence = scoreToConfidence(scoreDeezer(best, track))
+            confidence = scoreToConfidence(scoreDeezer(best, TrackQueryCleaner.cleanTitle(track) ?: "", TrackQueryCleaner.cleanArtist(track) ?: ""))
         )
     }
 
