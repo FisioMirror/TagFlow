@@ -12,14 +12,15 @@ class AiMetadataAssistant @Inject constructor(
 
     suspend fun suggestMetadata(
         apiKey: String,
-        model: String,
+        model: String?,
         track: Track,
         currentTitle: String?,
         currentArtist: String?,
         currentAlbum: String?,
         currentAlbumArtist: String?,
         currentYear: Int?,
-        currentGenre: String?
+        currentGenre: String?,
+        onlineCandidates: List<OnlineMetadata>? = null
     ): Result<OnlineMetadata> {
         if (apiKey.isBlank()) {
             return Result.failure(
@@ -27,9 +28,19 @@ class AiMetadataAssistant @Inject constructor(
             )
         }
 
+        val model = model?.takeIf { it.isNotBlank() } ?: "meta/llama-3.1-70b-instruct"
+
+        val onlineSummary = onlineCandidates?.takeIf { it.isNotEmpty() }
+            ?.map { candidate ->
+                "- ${candidate.source}: \"${candidate.title?.orEmpty()}\" / ${candidate.artist?.orEmpty()}" +
+                    "/ ${candidate.album?.orEmpty()}" +
+                    "${candidate.year?.let { " / $it" } ?: ""}" +
+                    "${candidate.confidence?.let { " / score ${it.toInt()}" } ?: ""}"
+            }?.joinToString("\n") ?: ""
+
         val prompt = buildPrompt(
             track, currentTitle, currentArtist, currentAlbum, currentAlbumArtist,
-            currentYear, currentGenre
+            currentYear, currentGenre, onlineSummary
         )
 
         val chatResult = client.chat(
@@ -58,7 +69,8 @@ class AiMetadataAssistant @Inject constructor(
         currentAlbum: String?,
         currentAlbumArtist: String?,
         currentYear: Int?,
-        currentGenre: String?
+        currentGenre: String?,
+        onlineSummary: String?
     ): String {
         val sb = StringBuilder()
         sb.append("Eres un asistente que corrige metadatos de canciones. Responde ÚNICAMENTE con un objeto JSON válido, sin texto antes ni después.\n")
@@ -73,6 +85,10 @@ class AiMetadataAssistant @Inject constructor(
         sb.append("- Género actual: ${currentGenre.orEmpty()}\n")
         sb.append("- Nombre de archivo: ${track.displayName}\n")
         sb.append("- Duración (ms): ${track.durationMs}\n")
+        if (onlineSummary.isNotBlank()) {
+            sb.append("- Candidatos online:\n")
+            sb.append("$onlineSummary\n")
+        }
         sb.append("\nDevuelve solo el JSON con los metadatos corregidos.")
         return sb.toString()
     }
@@ -91,8 +107,13 @@ class AiMetadataAssistant @Inject constructor(
             discNumber = null,
             discTotal = null,
             source = "NVIDIA AI",
-            confidence = 0.5f
+            confidence = confidenceFromJson(json)
         )
+    }
+
+    private fun confidenceFromJson(json: JSONObject): Float {
+        val raw = json.optString("confidence", "").trim()
+        return raw.takeIf { it.isNotBlank() }.toFloatOrNull() ?: 0.5f
     }
 
     internal fun extractJsonObject(content: String): JSONObject {

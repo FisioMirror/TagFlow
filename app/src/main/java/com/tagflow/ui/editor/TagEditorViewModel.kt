@@ -76,7 +76,13 @@ data class TagEditorUiState(
     val pendingPatch: TagPatch? = null,
     val showDiscardDialog: Boolean = false,
     val hasChanges: Boolean = false,
-    val artworkRevision: Int = 0
+    val artworkRevision: Int = 0,
+    val aiSuggestion: OnlineMetadata? = null,
+    val isAiLoading: Boolean = false,
+    val aiError: String? = null,
+    val aiConsentGiven: Boolean = false,
+    var aiEnabled: Boolean = false
+    var aiApiKey: String? = null
 )
 
 @HiltViewModel
@@ -90,7 +96,9 @@ class TagEditorViewModel @Inject constructor(
     private val onlineMetadataRepository: OnlineMetadataRepository,
     private val writePermission: WritePermissionPolicy,
     private val artworkLoader: ArtworkLoader,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val aiMetadataAssistant: AiMetadataAssistant,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TagEditorUiState())
@@ -273,18 +281,97 @@ class TagEditorViewModel @Inject constructor(
             val result = onlineMetadataRepository.search(track)
             val metadata = result.getOrNull()
             if (metadata == null) {
+                triggerAIFallback(track)
+                return@launch
+            }
+            val matchScore = metadata.confidence?.coerceIn(0f, 1f) * 100f
+            if (matchScore < 55f && isAiEnabled && !aiConsentGiven && !state.isAiLoading) {
+                triggerAIFallback(track)
+            } else {
+                _uiState.update { current -> applyOnlineMetadata(current, metadata) }
+            }
+        }
+    }
+
+    val aiEnabled: Boolean
+        get = settingsRepository.aiEnabled.firstOrDefault(false)
+    val aiApiKey: String?
+        get = settingsRepository.aiApiKey.firstOrDefault()
+
+    internal fun triggerAIFallback(track: Track) {
+        _uiState.update {
+            it.copy(isAiLoading = true, aiError = null, aiSuggestion = null)
+        }
+        viewModelScope.launch {
+            val apiKey = settingsRepository.aiApiKey.firstOrDefault("")
+            if (apiKey.isBlank()) {
                 _uiState.update {
-                    it.copy(
-                        isOnlineMetadataLoading = false,
-                        error = result.exceptionOrNull()?.messageOr(
-                            "No se encontraron metadatos online para esta pista."
-                        ) ?: "No se encontraron metadatos online para esta pista."
-                    )
+                    it.copy(isAiLoading = false, aiError = "Configurá la IA en Ajustes para usarla", aiLoading = false)
                 }
                 return@launch
             }
-            _uiState.update { current -> applyOnlineMetadata(current, metadata) }
+            val currentState = _uiState.value
+            val candidates = currentState.artworkCandidates.take { it }
+            val onlineCandidates = currentState.artworkCandidates.isNotEmpty()
+                ? currentState.artworkCandidates.map { it to it.score }
+                : emptyList()
+
+            val result = aiMetadataAssistant.suggestMetadata(
+                apiKey = apiKey,
+                model = null,
+                track = track,
+                currentTitle = currentState.fields[TagField.TITLE],
+                currentArtist = currentState.fields[TagField.ARTIST],
+                currentAlbum = currentState.fields[TagField.ALBUM],
+                currentAlbumArtist = currentState.fields[TagField.ALBUM_ARTIST],
+                currentYear = currentState.fields[TagField.YEAR]?.toIntOrNull(),
+                currentGenre = currentState.fields[TagField.GENRE],
+                onlineCandidates = onlineCandidates?.map { (c, score) ->
+                    com.tagflow.domain.model.OnlineMetadata(
+                        title = c.title,
+                        artist = c.artist,
+                        album = c.album,
+                        albumArtist = null,
+                        year = null,
+                        genre = null,
+                        source = c.source,
+                        confidence = c.score / 100f
+                    )
+                } ?: emptyList()
+            )
+
+            val metadata = result.getOrNull()
+            if (metadata != null) {
+                val validated = validateAiSuggestion(metadata)
+                if (validated != null) {
+                    _uiState.update {
+                        it.copy(
+                            aiSuggestion = validated,
+                            isAiLoading = false,
+                            aiConsentGiven = false
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(isAiLoading = false, aiError = "La sugerencia de IA no tenía datos válidos")
+                    }
+                }
+            } else {
+                _uiState.update {
+                    it.copy(isAiLoading = false, aiError = "NVIDIA AI no respondió")
+                }
+            }
         }
+    }
+
+    private fun validateAiSuggestion(raw: OnlineMetadata): OnlineMetadata? {
+        val title = raw.title?.trim()?.takeIf { it.isNotBlank() && it.length <= 200 }
+        val artist = raw.artist?.trim()?.takeIf { it.isNotBlank() && it.length <= 200 }
+        val album = raw.album?.trim()?.takeIf { it.isNotBlank() && it.length <= 300 }
+        val year = raw.year?.takeIf { it in 1900..(java.time.Year.now().value + 1) }
+        val genre = raw.genre?.trim()?.takeIf { it.isNotBlank() && it.length <= 100 }
+        if (title == null && artist == null && album == null) return null
+        return raw.copy(title = title, artist = artist, album = album, year = year, genre = genre)
     }
 
     private fun applyOnlineMetadata(

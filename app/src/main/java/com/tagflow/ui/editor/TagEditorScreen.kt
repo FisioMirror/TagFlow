@@ -308,7 +308,8 @@ private fun EditorContent(
         FieldsSection(
             state = state,
             onFieldChange = onFieldChange,
-            onSearchOnlineMetadata = onSearchOnlineMetadata
+            onSearchOnlineMetadata = onSearchOnlineMetadata,
+            onAISuggestion = { viewModel.triggerAIFallback(state.track) }
         )
         LyricsSection(
             state = state,
@@ -338,7 +339,10 @@ private fun CoverSection(
     onSearchOnline: () -> Unit,
     onSearchOnlineCandidates: () -> Unit,
     onSelectCandidate: (CoverCandidate) -> Unit,
-    onClearCandidates: () -> Unit
+    onClearCandidates: () -> Unit,
+    onAISuggestion: () -> Unit = {},
+    onApplyAICover: (OnlineMetadata) -> Unit = {},
+    onSearchAICover: () -> Unit = {}
 ) {
     val track = state.track ?: return
     EditorSection(title = "Portada") {
@@ -512,6 +516,134 @@ private fun CoverSection(
                     }
                     androidx.compose.material3.TextButton(onClick = onClearCandidates) {
                         Text("Ocultar candidatas")
+                }
+            }
+            if (state.aiEnabled && state.aiApiKey != null && !state.aiConsentGiven) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onAISuggestion,
+                    enabled = !state.isAiLoading,
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.warning,
+                        contentColor = MaterialTheme.colorScheme.onWarning
+                    )
+                ) {
+                    if (state.isAiLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(
+                        if (state.isAiLoading) {
+                            "Sugerencia IA…"
+                        } else {
+                            "Sugerir con IA"
+                        }
+                    )
+                }
+            }
+            if (state.aiSuggestion != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = "Sugerencia de IA para portada",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Basado en los datos de la pista y candidatos online",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterStart) {
+                                    Text(
+                                        text = "Artista:",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        text = state.aiSuggestion?.artist ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 1
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterStart) {
+                                    Text(
+                                        text = "Álbum:",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        text = state.aiSuggestion?.album ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 1
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterStart) {
+                                    Text(
+                                        text = "Año:",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Text(
+                                        text = state.aiSuggestion?.year?.toString() ?: "-",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        overflow = TextOverflow.Ellipsis,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterStart
+                            ) {
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = { onApplyAICover(state.aiSuggestion!!) },
+                                    enabled = state.aiSuggestion != null,
+                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                ) {
+                                    Text("Aplicar portada IA", style = MaterialTheme.typography.bodySmall)
+                                }
+                                androidx.compose.material3.OutlinedButton(
+                                    onClick = onSearchAICover,
+                                    enabled = state.aiSuggestion != null,
+                                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary,
+                                        contentColor = MaterialTheme.colorScheme.onSecondary
+                                    )
+                                ) {
+                                    Text("Buscar portada con estos datos", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { /* Descartar sugerencia */ },
+                                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                )
+                            ) {
+                                Text("Descartar", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                     }
                 }
             }
@@ -523,7 +655,8 @@ private fun CoverSection(
 private fun FieldsSection(
     state: TagEditorUiState,
     onFieldChange: (TagField, String) -> Unit,
-    onSearchOnlineMetadata: () -> Unit
+    onSearchOnlineMetadata: () -> Unit,
+    onAISuggestion: () -> Unit = {}
 ) {
     EditorSection(title = "Campos") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -546,6 +679,40 @@ private fun FieldsSection(
                         "Buscar metadatos online"
                     }
                 )
+            }
+            if (state.aiSuggestion != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Sugerencia de IA",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Se detectaron campos que pueden mejorarse. ¿Aplicar los cambios seleccionados?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(verticalArrangement = Alignment.CenterVertically) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { /* Aplicar campos seleccionados */ },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text("Aplicar seleccionados", style = MaterialTheme.typography.bodySmall)
+                        }
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { state.aiSuggestion = null },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                contentColor = MaterialTheme.colorScheme.onSurface
+                            )
+                        ) {
+                            Text("Descartar", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
             TagField.entries.forEach { field ->
                 FieldRow(
