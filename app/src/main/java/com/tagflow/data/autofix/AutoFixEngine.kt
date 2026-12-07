@@ -36,7 +36,7 @@ class AutoFixEngine constructor(
 
     suspend fun fixTrack(track: Track): AutoFixOutcome {
         val applied = mutableListOf<String>()
-        var primarySource: String? = null
+        val tracker = SourceTracker()
         var error: String? = null
 
         val loadResult = tagEditorRepository.load(track)
@@ -50,9 +50,9 @@ class AutoFixEngine constructor(
                 error = loadResult.exceptionOrNull()?.message ?: "No se pudo cargar el track."
             )
 
-        val lyricsMutation = findLyrics(track, snapshot)
-        val coverMutation = findCover(track, snapshot)
-        val setFields = findMetadata(track, snapshot)
+        val lyricsMutation = findLyrics(track, snapshot, tracker)
+        val coverMutation = findCover(track, snapshot, tracker)
+        val setFields = findMetadata(track, snapshot, tracker)
 
         if (lyricsMutation == null && coverMutation == null && setFields.isEmpty()) {
             return AutoFixOutcome(
@@ -84,13 +84,13 @@ class AutoFixEngine constructor(
             trackUri = track.uri,
             mediaStoreId = track.mediaStoreId,
             applied = applied.toList(),
-            source = primarySource,
+            source = tracker.primarySource,
             success = saved,
             error = error
         )
     }
 
-    private fun findLyrics(track: Track, snapshot: TagEditorSource): LyricsMutation? {
+    private fun findLyrics(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): LyricsMutation? {
         val hasEmbedded = snapshot.embeddedLyrics?.plainText?.isNotBlank() == true
         val hasSidecar = snapshot.sidecar != null
 
@@ -113,7 +113,7 @@ class AutoFixEngine constructor(
             val hasSynced = online.synced
             val hasPlain = online.raw.isNotBlank()
             if (hasSynced || hasPlain) {
-                primarySource = online.source
+                tracker.primarySource = online.source
                 return LyricsMutation.Replace(online.raw)
             }
         }
@@ -121,7 +121,7 @@ class AutoFixEngine constructor(
         return null
     }
 
-    private fun findCover(track: Track, snapshot: TagEditorSource): CoverMutation? {
+    private fun findCover(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): CoverMutation? {
         if (snapshot.cover != null) {
             return CoverMutation.Replace(snapshot.cover!!)
         }
@@ -129,14 +129,14 @@ class AutoFixEngine constructor(
         val artworkResult = onlineArtworkRepository.search(track)
         val artwork = artworkResult.getOrNull()
         if (artwork != null) {
-            primarySource = primarySource ?: artwork.source.name
+            tracker.primarySource = tracker.primarySource ?: artwork.source.name
             return CoverMutation.Replace(artwork)
         }
 
         return null
     }
 
-    private fun findMetadata(track: Track, snapshot: TagEditorSource): Map<TagField, String> {
+    private fun findMetadata(track: Track, snapshot: TagEditorSource, tracker: SourceTracker): Map<TagField, String> {
         val metadataResult = onlineMetadataRepository.search(track)
         val metadata = metadataResult.getOrNull()
             ?: return emptyMap()
@@ -178,9 +178,13 @@ class AutoFixEngine constructor(
         }
 
         if (setFields.isNotEmpty()) {
-            primarySource = metadata.source
+            tracker.primarySource = metadata.source
         }
 
         return setFields
+    }
+
+    private class SourceTracker {
+        var primarySource: String? = null
     }
 }

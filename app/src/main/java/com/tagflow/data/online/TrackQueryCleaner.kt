@@ -8,14 +8,17 @@ object TrackQueryCleaner {
 
     // --- Nuevas expresiones regulares para los patrones observados ---
 
-    /** Quita calidad/bitrate: MP3_128K, MP3_160K, M4A_128 K, 320kbps, VBR, HQ, LO */
-    private val qualitySuffixRegex = Regex("""\s*[\(\[]?\s*(128|160|320|kbps|K|VBR|HQ|LO)\s*[\)\]]?\s*""", RegexOption.IGNORE_CASE)
+    /** Quita calidad/bitrate embebida: MP3_128K, MP3_160K, M4A_128 K, (MP3_160K), 320kbps */
+    private val qualitySuffixRegex = Regex(
+        """[\(\[]?\s*(?:mp3|m4a|aac|flac|ogg)?[_\-\s]*(?:96|128|160|192|256|320)[_\-\s]?k(?:bps)?\s*[\)\]]?""",
+        RegexOption.IGNORE_CASE
+    )
 
     /** Quita sufijo "(1)", "(2)" etc. que indican pistas múltiples/descargas */
     private val trackNumberSuffixRegex = Regex("""\s*[\(\[]\s*\d+\s*[\)\]]\s*""", RegexOption.IGNORE_CASE)
 
     /** Quita prefijo de fecha tipo AUD-20231206- o 20231206- */
-    private val datePrefixRegex = Regex("""^\d{8}[-_]\s*""", RegexOption.IGNORE_CASE)
+    private val datePrefixRegex = Regex("""^(?:AUD[-_]?)?\d{8}[-_]?\s*""", RegexOption.IGNORE_CASE)
 
     /** Quita puntos suspensivos "..." que aparecen por corte en nombres truncados */
     private val ellipsisRegex = Regex("""\s*\.\s*\.\s*\.\s*""", RegexOption.IGNORE_CASE)
@@ -91,7 +94,7 @@ object TrackQueryCleaner {
     /** Normalización NFD + quita tilde + lowercase + quita tokens basura */
     private fun String.normalizeNormalize(): String {
         val nfd = Normalizer.normalize(this, Normalizer.Form.NFD)
-        return nfd.replace("\\p{Mn}", "").toLowerCase(Locale.ROOT)
+        return nfd.replace(Regex("\\p{Mn}+"), "").toLowerCase(Locale.ROOT)
     }
 
     /** Quita tokens basura de un nombre de artista: paréntesis, extensión, sufijos, calidad, fecha, "..." */
@@ -120,17 +123,26 @@ object TrackQueryCleaner {
     private fun cleanQuery(raw: String): String {
         var result = raw
         // 1. Normalizar a NFD, quitar tilde, lowercase ROOT
-        result = Normalizer.normalize(result, Normalizer.Form.NFD).replace("\\p{Mn}", "").toLowerCase(Locale.ROOT)
+        result = Normalizer.normalize(result, Normalizer.Form.NFD).replace(Regex("\\p{Mn}+"), "").toLowerCase(Locale.ROOT)
         // 2. Quitar extensión
         result = extensionRegex.replace(result, " ")
         // 3. Quitar sufijo de oficial/lyric/video/remaster/feat/etc.
         result = suffixRegex.replace(result, " ")
         // 4. Quitar prefijo numérico de pista 01 - / track 1 -
         result = trackPrefixRegex.replace(result, " ")
-        // 5. Quitar paréntesis/corchetes anidados o sueltos
+        // 5. Quitar paréntesis/corchetes (incluye "(1)", "(MP3_160K)")
         result = parenthesisContentRegex.replace(result, " ")
-        // 6. Reemplazar múltiples espacios por uno solo y trim final
+        // 6. Quitar calidad/bitrate suelta fuera de paréntesis
+        result = qualitySuffixRegex.replace(result, " ")
+        // 7. Quitar prefijo de fecha AUD-YYYYMMDD-
+        result = datePrefixRegex.replace(result, " ")
+        // 8. Quitar puntos suspensivos por nombres truncados
+        result = ellipsisRegex.replace(result, " ")
+        // 9. Reemplazar múltiples espacios por uno solo y trim final
         result = result.replace(normalizeSpacesRegex, " ").trim()
         return result.takeIf { it.isNotBlank() } ?: raw
     }
 }
+
+/** Normaliza a NFC (forma canónica compuesta) para comparar con las APIs. */
+internal fun String.normalizeNFC(): String = Normalizer.normalize(this, Normalizer.Form.NFC)

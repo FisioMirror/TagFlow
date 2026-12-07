@@ -253,3 +253,4 @@ class OnlineMetadataRepositoryImpl @Inject constructor(
 
         return score.coerceIn(0, 100)
     }
+}

@@ -76,8 +76,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tagflow.core.permissions.AudioPermissions
 import com.tagflow.domain.model.CoverCandidate
 import com.tagflow.domain.model.LyricsTarget
+import com.tagflow.domain.model.OnlineMetadata
 import com.tagflow.domain.model.TagField
 import com.tagflow.domain.model.TagHistoryEntry
+import com.tagflow.domain.model.Track
 import com.tagflow.ui.components.ArtworkThumbnail
 import java.text.DateFormat
 import java.util.Date
@@ -213,6 +215,9 @@ fun TagEditorScreen(
                 onSearchOnlineArtworkCandidates = viewModel::searchOnlineArtworkCandidates,
                 onSelectArtworkCandidate = viewModel::selectArtworkCandidate,
                 onClearArtworkCandidates = viewModel::clearArtworkCandidates,
+                onTriggerAIFallback = viewModel::triggerAIFallback,
+                onApplyAiSuggestion = viewModel::applyAiSuggestion,
+                onDismissAiSuggestion = viewModel::dismissAiSuggestion,
                 onSave = viewModel::save,
                 onRevert = viewModel::revert,
                 onDiscard = viewModel::dismissDiscard,
@@ -280,6 +285,9 @@ private fun EditorContent(
     onSelectArtworkCandidate: (CoverCandidate) -> Unit,
     onClearArtworkCandidates: () -> Unit,
     onSearchOnlineMetadata: () -> Unit,
+    onTriggerAIFallback: (Track) -> Unit,
+    onApplyAiSuggestion: () -> Unit,
+    onDismissAiSuggestion: () -> Unit,
     onSave: () -> Unit,
     onRevert: (Long) -> Unit,
     onDiscard: () -> Unit,
@@ -303,13 +311,18 @@ private fun EditorContent(
             onSearchOnline = onSearchOnlineArtwork,
             onSearchOnlineCandidates = onSearchOnlineArtworkCandidates,
             onSelectCandidate = onSelectArtworkCandidate,
-            onClearCandidates = onClearArtworkCandidates
+            onClearCandidates = onClearArtworkCandidates,
+            onAISuggestion = { state.track?.let { onTriggerAIFallback(it) } },
+            onApplyAICover = { onApplyAiSuggestion() },
+            onSearchAICover = { onDismissAiSuggestion() }
         )
         FieldsSection(
             state = state,
             onFieldChange = onFieldChange,
             onSearchOnlineMetadata = onSearchOnlineMetadata,
-            onAISuggestion = { viewModel.triggerAIFallback(state.track) }
+            onAISuggestion = { state.track?.let { onTriggerAIFallback(it) } },
+            onApplyAiSuggestion = { onApplyAiSuggestion() },
+            onDismissAiSuggestion = { onDismissAiSuggestion() }
         )
         LyricsSection(
             state = state,
@@ -656,7 +669,9 @@ private fun FieldsSection(
     state: TagEditorUiState,
     onFieldChange: (TagField, String) -> Unit,
     onSearchOnlineMetadata: () -> Unit,
-    onAISuggestion: () -> Unit = {}
+    onAISuggestion: () -> Unit = {},
+    onApplyAiSuggestion: () -> Unit = {},
+    onDismissAiSuggestion: () -> Unit = {}
 ) {
     EditorSection(title = "Campos") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -694,7 +709,7 @@ private fun FieldsSection(
                     )
                     Row(verticalArrangement = Alignment.CenterVertically) {
                         androidx.compose.material3.OutlinedButton(
-                            onClick = { /* Aplicar campos seleccionados */ },
+                            onClick = onApplyAiSuggestion,
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary
@@ -703,7 +718,7 @@ private fun FieldsSection(
                             Text("Aplicar seleccionados", style = MaterialTheme.typography.bodySmall)
                         }
                         androidx.compose.material3.OutlinedButton(
-                            onClick = { state.aiSuggestion = null },
+                            onClick = onDismissAiSuggestion,
                             colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.surface,
                                 contentColor = MaterialTheme.colorScheme.onSurface

@@ -11,6 +11,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+class AiException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 @Singleton
 class NvidiaAiClient @Inject constructor(
@@ -59,7 +62,10 @@ class NvidiaAiClient @Inject constructor(
             .build()
 
         try {
-            val response: Response = client.newCall(request).execute(timeoutMs)
+            val callClient = client.newBuilder()
+                .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+                .build()
+            val response: Response = callClient.newCall(request).execute()
             val responseBody = response.body?.string() ?: ""
             if (!response.isSuccessful) {
                 return@withContext Result.failure(

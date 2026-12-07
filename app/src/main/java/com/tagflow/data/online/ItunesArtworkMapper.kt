@@ -130,7 +130,7 @@ internal object ItunesArtworkMapper {
                 val albumLower = candidateAlbum.lowercase(Locale.ROOT)
                 if (albumLower.contains("tribute") || albumLower.contains("cover") || albumLower.contains("karaoke")) {
                     val titleLower = searchTitle.lowercase(Locale.ROOT)
-                    if (titleLower !contains "tribute" && titleLower !contains "cover" && titleLower !contains "karaoke") {
+                    if (!titleLower.contains("tribute") && !titleLower.contains("cover") && !titleLower.contains("karaoke")) {
                         score -= 20
                     }
                 }
@@ -162,7 +162,7 @@ internal object ItunesArtworkMapper {
         if (candidateAlbum.isNotBlank()) {
             val albumLower = candidateAlbum.lowercase(Locale.ROOT)
             if (albumLower.contains("live") || albumLower.contains("remix") || albumLower.contains("cover") || albumLower.contains("karaoke")) {
-                if (titleLower !contains "live" && titleLower !contains "remix" && titleLower !contains "cover" && titleLower !contains "karaoke") {
+                if (!titleLower.contains("live") && !titleLower.contains("remix") && !titleLower.contains("cover") && !titleLower.contains("karaoke")) {
                     score -= 15
                 }
             }

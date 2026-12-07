@@ -81,7 +81,7 @@ data class TagEditorUiState(
     val isAiLoading: Boolean = false,
     val aiError: String? = null,
     val aiConsentGiven: Boolean = false,
-    var aiEnabled: Boolean = false
+    var aiEnabled: Boolean = false,
     var aiApiKey: String? = null
 )
 
@@ -125,6 +125,16 @@ class TagEditorViewModel @Inject constructor(
             }
         } else {
             loadTrack(id)
+        }
+        viewModelScope.launch {
+            settingsRepository.aiEnabled.collect { enabled ->
+                _uiState.update { it.copy(aiEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
+            settingsRepository.aiApiKey.collect { key ->
+                _uiState.update { it.copy(aiApiKey = key) }
+            }
         }
     }
 
@@ -285,7 +295,7 @@ class TagEditorViewModel @Inject constructor(
                 return@launch
             }
             val matchScore = metadata.confidence?.coerceIn(0f, 1f) * 100f
-            if (matchScore < 55f && isAiEnabled && !aiConsentGiven && !state.isAiLoading) {
+            if (matchScore < 55f && aiEnabled && !state.aiConsentGiven && !state.isAiLoading) {
                 triggerAIFallback(track)
             } else {
                 _uiState.update { current -> applyOnlineMetadata(current, metadata) }
@@ -294,27 +304,28 @@ class TagEditorViewModel @Inject constructor(
     }
 
     val aiEnabled: Boolean
-        get = settingsRepository.aiEnabled.firstOrDefault(false)
+        get() = _uiState.value.aiEnabled
     val aiApiKey: String?
-        get = settingsRepository.aiApiKey.firstOrDefault()
+        get() = _uiState.value.aiApiKey
 
     internal fun triggerAIFallback(track: Track) {
         _uiState.update {
             it.copy(isAiLoading = true, aiError = null, aiSuggestion = null)
         }
         viewModelScope.launch {
-            val apiKey = settingsRepository.aiApiKey.firstOrDefault("")
+            val apiKey = settingsRepository.aiApiKey.first() ?: ""
             if (apiKey.isBlank()) {
                 _uiState.update {
-                    it.copy(isAiLoading = false, aiError = "Configurá la IA en Ajustes para usarla", aiLoading = false)
+                    it.copy(isAiLoading = false, aiError = "Configurá la IA en Ajustes para usarla")
                 }
                 return@launch
             }
             val currentState = _uiState.value
-            val candidates = currentState.artworkCandidates.take { it }
-            val onlineCandidates = currentState.artworkCandidates.isNotEmpty()
-                ? currentState.artworkCandidates.map { it to it.score }
-                : emptyList()
+            val onlineCandidates = if (currentState.artworkCandidates.isNotEmpty()) {
+                currentState.artworkCandidates.map { it to it.score }
+            } else {
+                emptyList()
+            }
 
             val result = aiMetadataAssistant.suggestMetadata(
                 apiKey = apiKey,
@@ -326,7 +337,7 @@ class TagEditorViewModel @Inject constructor(
                 currentAlbumArtist = currentState.fields[TagField.ALBUM_ARTIST],
                 currentYear = currentState.fields[TagField.YEAR]?.toIntOrNull(),
                 currentGenre = currentState.fields[TagField.GENRE],
-                onlineCandidates = onlineCandidates?.map { (c, score) ->
+                onlineCandidates = onlineCandidates.map { (c, _) ->
                     com.tagflow.domain.model.OnlineMetadata(
                         title = c.title,
                         artist = c.artist,
@@ -334,10 +345,14 @@ class TagEditorViewModel @Inject constructor(
                         albumArtist = null,
                         year = null,
                         genre = null,
-                        source = c.source,
+                        trackNumber = null,
+                        trackTotal = null,
+                        discNumber = null,
+                        discTotal = null,
+                        source = c.source.name,
                         confidence = c.score / 100f
                     )
-                } ?: emptyList()
+                }
             )
 
             val metadata = result.getOrNull()
@@ -362,6 +377,21 @@ class TagEditorViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun applyAiSuggestion() {
+        _uiState.update { current ->
+            val suggestion = current.aiSuggestion ?: return@update current
+            val next = applyOnlineMetadata(
+                current.copy(aiSuggestion = null, aiConsentGiven = true),
+                suggestion
+            )
+            next.copy(isAiLoading = false)
+        }
+    }
+
+    fun dismissAiSuggestion() {
+        _uiState.update { it.copy(aiSuggestion = null) }
     }
 
     private fun validateAiSuggestion(raw: OnlineMetadata): OnlineMetadata? {
