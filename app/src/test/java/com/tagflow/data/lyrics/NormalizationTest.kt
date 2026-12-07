@@ -23,12 +23,14 @@ class NormalizationTest {
     @Test
     fun normalizedMatch_removesAccents() {
         // Segunda prioridad: normalizada sin acentos/puntuación
-        val baseNormalized = java.text.Normalizer.normalize("cancion_de_prueba", java.text.Normalizer.Form.NFC)
+        val baseNormalized = java.text.Normalizer.normalize("cancion_de_prueba", java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9]"), "")
             .takeWhile { it.isLetterOrDigit() }
 
-        val fileName = "canción-de-prueba.lrc"
-        val fileNormalized = java.text.Normalizer.normalize(fileName.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFC)
+        val fileName = "canción-de-prueba.lrc".substringBeforeLast('.')
+        val fileNormalized = java.text.Normalizer.normalize(fileName.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9]"), "")
             .takeWhile { it.isLetterOrDigit() }
 
